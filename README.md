@@ -105,11 +105,13 @@ The `Dockerfile` relies on the application being built first. Steps to build the
 ```bash
 cp build/libs/*.jar .
 ```
-3. Build the Docker image
+3. Build the docker image with required arguments
 ```bash
-docker build -t prisoner-pay-api .
+docker build -t prisoner-pay-api --build-arg GIT_REF=21345 --build-arg GIT_BRANCH=bob --build-arg BUILD_NUMBER=$(date '+%Y-%m-%d') .
 ```
 4. Run the docker image
 ```bash
 ./run-docker-local.sh
+```
+docker run -e HMPPS_AUTH_URL="https://sign-in-dev.hmpps.service.justice.gov.uk/auth" <sha from step 3>
 ```

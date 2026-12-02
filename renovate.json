@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>ministryofjustice/hmpps-renovate-config:jvm"],
   "prBodyTemplate": "{{{table}}}{{{notes}}}{{{warnings}}}{{{controls}}}",
-  "reviewers": ["natclamp-moj", "Kristian-Gregory", "davidthomas22", "munslowl", "AlexYoungmanMoJ", "mitchell-dsilva", "ashleygyngell"],
+  "reviewers": ["natclamp-moj", "Kristian-Gregory", "davidthomas22", "munslowl", "AlexYoungmanMoJ", "mitchell-dsilva", "ashleygyngell", "dafhoustonmoj"],
   "packageRules": [
     {
       "matchManagers": ["gradle"],
@@ -12,16 +12,12 @@
     },
     {
       "description": "Hold swagger-ui at the version springdoc 3.2.0 supports",
-      "matchManagers": ["gradle"],
+      "matchManagers": ["github-actions"],
+      "matchFileNames": ["**/.github/workflows/**/*.ya?ml"],
+      "matchUpdateTypes": ["minor", "patch"],
       "matchPackageNames": ["org.webjars:swagger-ui"],
       "enabled": false
     },
-    {
-      "matchManagers": ["github-actions"],
-      "matchFileNames": [
-        "**/.github/workflows/**/*.ya?ml",
-        "**/.github/actions/**/*.ya?ml"
-        ]
-    }
-  ]
+  ],
+  "platformCommit": "enabled",
 }
