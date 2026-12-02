@@ -8,6 +8,12 @@ The Prisoner Pay API stores prisoner pay-status periods and prison pay rates, an
 entries. See the [architecture and implementation documentation](docs/README.md) for the API, UI,
 orchestration service, data model and current payment-processing scope.
 
+## Template updates
+
+Last merged from [`hmpps-template-kotlin` `main`](https://github.com/ministryofjustice/hmpps-template-kotlin)
+at commit [`ef46d655afc948d13ba69ff77742589d61bc381b`](https://github.com/ministryofjustice/hmpps-template-kotlin/commit/ef46d655afc948d13ba69ff77742589d61bc381b)
+on 2 December 2026.
+
 ## Building the project
 
 Tools required:
