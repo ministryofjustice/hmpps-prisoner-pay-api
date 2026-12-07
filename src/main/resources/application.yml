@@ -14,12 +14,12 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          jwk-set-uri: ${api.base.url.hmpps-auth}/.well-known/jwks.json
+          jwk-set-uri: ${hmpps-auth.url}/.well-known/jwks.json
 
       client:
         provider:
           hmpps-auth:
-            token-uri: ${api.base.url.hmpps-auth}/oauth/token
+            token-uri: ${hmpps-auth.url}/oauth/token
 
   http:
     codecs:
@@ -71,7 +71,11 @@ management:
         time-to-live: 2000ms
 
 springdoc:
+  api-docs:
+    enabled: false
   swagger-ui:
+    enabled: false
+    filter: true
     # Must match the pinned swagger-ui webjar version in build.gradle.kts
     version: 5.34.1
     tags-sorter: alpha

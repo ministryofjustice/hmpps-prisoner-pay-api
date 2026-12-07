@@ -1,2 +1,31 @@
 hmpps-auth:
-  url: "http://localhost:8090/auth"
+  url: "https://sign-in-dev.hmpps.service.justice.gov.uk/auth"
+
+spring:
+
+  datasource:
+    url: jdbc:postgresql://localhost:15432/prisoner-pay-api-db?sslmode=prefer
+    username: prisoner-pay-api
+    password: prisoner-pay-api
+
+  jpa:
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        generate_statistics: false
+        format_sql: false
+
+hmpps.sqs:
+  provider: localstack
+  localstackUrl: http://localhost:14566
+  queues:
+    prisonerpayjobs:
+      queueName: ${random.uuid}
+      dlqName: ${random.uuid}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

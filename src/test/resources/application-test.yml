@@ -5,6 +5,9 @@ management.endpoint:
   health.cache.time-to-live: 0
   info.cache.time-to-live: 0
 
+hmpps-auth:
+  url: "http://localhost:8090/auth"
+
 spring:
   main:
     allow-bean-definition-overriding: true
@@ -18,17 +21,6 @@ spring:
       maximumPoolSize: 8
       idleTimeout: 1000
 
-#  security:
-#    oauth2:
-#      resourceserver:
-#        jwt:
-#          public-key-location: classpath:local-public-key.pub
-
-api:
-  base:
-    url:
-      hmpps-auth: http://localhost:8090/auth
-
 hmpps.sqs:
   provider: localstack
   queues:
@@ -36,6 +28,8 @@ hmpps.sqs:
       queueName: ${random.uuid}
       dlqName: ${random.uuid}
 
-#hmpps:
-#  test:
-#    jwt-helper-enabled: false
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
