@@ -7,10 +7,8 @@ spring:
     username: prisoner-pay-api
     password: prisoner-pay-api
 
-api:
-  base:
-    url:
-      hmpps-auth: https://sign-in-dev.hmpps.service.justice.gov.uk/auth
+hmpps-auth:
+  url: "https://sign-in-dev.hmpps.service.justice.gov.uk/auth"
 
 hmpps.sqs:
   provider: localstack
