@@ -3,7 +3,7 @@ package uk.gov.justice.digital.hmpps.prisonerpayapi.util
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
-//TODO: Use a database managed table with admin screen to manage retirement transitions instead of hardcoding them in code.
+// TODO: Use a database managed table with admin screen to manage retirement transitions instead of hardcoding them in code.
 // This will allow for easier updates and maintenance of retirement transition rules without requiring code changes and redeployment.
 private data class RetirementTransition(
   val firstCohortStart: LocalDate,

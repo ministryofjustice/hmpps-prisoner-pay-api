@@ -20,7 +20,7 @@ class RetirementService(
     // Serialize concurrent job runs across replicas and prisons so their check-and-insert operations
     // cannot create duplicate retirements, including for prisoners who have transferred. This lock
     // does not prevent concurrent manual period creation.
-    //TODO: Consider using a more granular lock, e.g. on the prisonId, to allow concurrent processing of different prisons.
+    // TODO: Consider using a more granular lock, e.g. on the prisonId, to allow concurrent processing of different prisons.
     val configurations = prisonConfigurationRepository.lockConfigurations()
     check(configurations.any { it.prisonId == prisonId && it.retirementActive }) { "Prison $prisonId is no longer active for retirement processing" }
     val date = runAt.toLocalDate()
