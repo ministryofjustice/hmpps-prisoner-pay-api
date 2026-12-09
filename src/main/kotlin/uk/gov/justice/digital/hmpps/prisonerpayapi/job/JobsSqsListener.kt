@@ -25,6 +25,7 @@ class JobsSqsListener(
     val sqsMessage = mapper.readValue(rawMessage, SQSMessage::class.java)
 
     when (sqsMessage.eventType) {
+      JobType.RETIRE_PRISONERS -> throw IllegalArgumentException("RETIRE_PRISONERS must be invoked through the job runner, not SQS")
       MAKE_PAYMENTS -> {
         makePaymentsJobHandler.handleEvent(sqsMessage.jobBatchId, sqsMessage.jobStartDateTime, toPrisonCode(sqsMessage))
       }

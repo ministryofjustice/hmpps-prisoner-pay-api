@@ -8,6 +8,47 @@ The Prisoner Pay API stores prisoner pay-status periods and prison pay rates, an
 entries. See the [architecture and implementation documentation](docs/README.md) for the API, UI,
 orchestration service, data model and current payment-processing scope.
 
+## Retirement job
+
+`RETIRE_PRISONERS` runs at **00:01 Europe/London in dev** via a Kubernetes CronJob. It is disabled
+by default in other environments. It searches active prisons from `prison_configuration` and records
+`RETIRED` pay-status periods starting on the job's run date, with no end date and `PRISONER_PAY_API`
+as the creator. Retirement periods support manual create, update and delete through the existing
+period endpoints using the same date rules as long-term sick periods. They do not generate payments,
+and retirement pay rates remain unsupported. No dedicated early-retirement workflow is implemented.
+
+The inclusive `toDob` follows the legislated [State Pension age timetable](https://www.gov.uk/government/publications/state-pension-age-timetable/state-pension-age-timetable),
+including the transitions to ages 67 and 68. For example, on 7 December 2026 the cutoff is
+5 August 1960. The calculation supports run dates from 6 October 2020 and the timetable is
+maintained in code; future changes to legislation must be reflected there.
+
+Set `PRISONER_SEARCH_URL` for the target environment; dev uses
+`https://prisoner-search-dev.prison.service.justice.gov.uk`. Requests use an HMPPS Auth
+client-credentials token from `system.client.id` / `system.client.secret` (environment variables
+`SYSTEM_CLIENT_ID` / `SYSTEM_CLIENT_SECRET`), with `read` scope. The client
+must have `ROLE_PRISONER_IN_PRISON_SEARCH` or `ROLE_PRISONER_SEARCH`. Configure the matching
+`HMPPS_AUTH_URL` when running locally.
+
+The configuration table is seeded with the supplied prison list. All prisons are initially
+inactive for retirement processing. To enable a prison, for example:
+
+```sql
+update prison_configuration set retirement_active = true where prison_id = 'RSI';
+```
+
+Only active rows are processed. A `RETIRED` period covering the run date prevents another insertion
+for that prisoner, even if recorded at a different prison. Ended and future periods do not prevent
+insertion. All search pages for a prison are retrieved before its periods are saved transactionally;
+failures fail the job and retries skip existing covering periods. Concurrent job writes are serialized.
+Existing periods are checked in bulk for up to 1,000 candidate prisoner numbers per query, and new
+periods are saved together with a single explicit flush per prison. The job logs its elapsed time on
+success or failure. The job lock does not prevent a manual period creation from racing with the job,
+and the manual create path does not currently prevent overlapping retirement periods.
+
+The internal trigger is `POST /job-admin/run/RETIRE_PRISONERS`; it must remain blocked at the
+external ingress. Dev's scheduled downtime may overlap 00:01: ensure the API, Auth and Prisoner
+Search are available then for the job to complete.
+
 ## Building the project
 
 Tools required:
@@ -33,6 +74,10 @@ Useful tools that can be installed, using [Homebrew](https://brew.sh/), but are 
 ```bash
 ./gradlew clean build
 ```
+
+Integration tests use WireMock HMPPS Auth and Prisoner Search servers on dynamically allocated ports,
+including stubbed client-credentials tokens. They do not need real Auth or Prisoner Search services
+or client credentials, and can run while the local Auth container uses port 8090.
 
 ## Running the service locally
 

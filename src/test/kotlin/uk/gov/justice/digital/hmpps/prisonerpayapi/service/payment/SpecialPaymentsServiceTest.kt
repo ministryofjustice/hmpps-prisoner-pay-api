@@ -1,6 +1,7 @@
 package uk.gov.justice.digital.hmpps.prisonerpayapi.service.payment
 
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import uk.gov.justice.digital.hmpps.prisonerpayapi.common.TimeSlot
@@ -18,8 +19,18 @@ class SpecialPaymentsServiceTest {
 
   val specialPaymentsService = SpecialPaymentsService(clock)
 
+  @Test
+  fun `retirement generates no payments and does not hide a sick pay period`() {
+    val date = LocalDate.of(2025, 1, 16)
+    val retired = payStatusPeriod(type = PayStatusType.RETIRED, startDate = date, endDate = null)
+    val sick = payStatusPeriod(startDate = date, endDate = null)
+    val rates = mapOf(sick.type to payRate(startDate = date))
+    assertThat(specialPaymentsService.calcPayments(date, listOf(retired), rates)).isEmpty()
+    assertThat(specialPaymentsService.calcPayments(date, listOf(retired, sick), rates)).hasSize(2)
+  }
+
   @ParameterizedTest
-  @EnumSource(PayStatusType::class)
+  @EnumSource(value = PayStatusType::class, names = ["RETIRED"], mode = EnumSource.Mode.EXCLUDE)
   fun `should calculate special payments for a prisoner`(type: PayStatusType) {
     val eventDate = LocalDate.of(2025, 1, 16)
 

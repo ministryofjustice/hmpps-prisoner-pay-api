@@ -21,6 +21,8 @@ import uk.gov.justice.digital.hmpps.prisonerpayapi.integration.config.LocalStack
 import uk.gov.justice.digital.hmpps.prisonerpayapi.integration.config.PostgresContainer
 import uk.gov.justice.digital.hmpps.prisonerpayapi.integration.wiremock.HmppsAuthApiExtension
 import uk.gov.justice.digital.hmpps.prisonerpayapi.integration.wiremock.HmppsAuthApiExtension.Companion.hmppsAuth
+import uk.gov.justice.digital.hmpps.prisonerpayapi.integration.wiremock.PrisonerSearchApiExtension
+import uk.gov.justice.digital.hmpps.prisonerpayapi.integration.wiremock.PrisonerSearchApiExtension.Companion.prisonerSearch
 import uk.gov.justice.hmpps.kotlin.common.ErrorResponse
 import uk.gov.justice.hmpps.sqs.HmppsQueueService
 import uk.gov.justice.hmpps.test.kotlin.auth.JwtAuthorisationHelper
@@ -31,7 +33,7 @@ import java.time.ZoneId
 internal const val USERNAME = "TestUser"
 
 @SqlMergeMode(SqlMergeMode.MergeMode.MERGE)
-@ExtendWith(HmppsAuthApiExtension::class)
+@ExtendWith(HmppsAuthApiExtension::class, PrisonerSearchApiExtension::class)
 @SpringBootTest(webEnvironment = RANDOM_PORT)
 @ActiveProfiles("test")
 @AutoConfigureWebTestClient
@@ -56,6 +58,8 @@ abstract class IntegrationTestBase {
     @JvmStatic
     @DynamicPropertySource
     fun properties(registry: DynamicPropertyRegistry) {
+      registry.add("hmpps-auth.url") { "${hmppsAuth.baseUrl()}/auth" }
+      registry.add("prisoner-search.url", prisonerSearch::baseUrl)
       db?.run {
         registry.add("spring.datasource.url", db::getJdbcUrl)
         registry.add("spring.datasource.username", db::getUsername)

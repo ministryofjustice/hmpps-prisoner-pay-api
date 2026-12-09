@@ -7,4 +7,5 @@ interface JobHandler {
 
 enum class JobType {
   MAKE_PAYMENTS,
+  RETIRE_PRISONERS,
 }

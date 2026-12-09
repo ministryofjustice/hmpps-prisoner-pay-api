@@ -93,13 +93,13 @@ class PayStatusPeriodTest {
   }
 
   @ParameterizedTest
-  @EnumSource(PayStatusType::class)
+  @EnumSource(value = PayStatusType::class, names = ["RETIRED"], mode = EnumSource.Mode.EXCLUDE)
   fun `should map each pay status to its corresponding payment type`(type: PayStatusType) {
-    assertThat(type.paymentType.name).isEqualTo(type.name)
+    assertThat(requireNotNull(type.paymentType).name).isEqualTo(type.name)
   }
 
   @ParameterizedTest
-  @EnumSource(PayStatusType::class)
+  @EnumSource(value = PayStatusType::class, names = ["RETIRED"], mode = EnumSource.Mode.EXCLUDE)
   fun `should return AM and PM sessions for sick periods`(type: PayStatusType) {
     assertThat(payStatusPeriod(type = type).applicableSessions()).containsExactly(TimeSlot.AM, TimeSlot.PM)
   }
@@ -129,13 +129,25 @@ class PayStatusPeriodTest {
   }
 
   @ParameterizedTest
-  @EnumSource(PayStatusType::class)
+  @EnumSource(value = PayStatusType::class, names = ["RETIRED"], mode = EnumSource.Mode.EXCLUDE)
   fun `open ended sick periods should be active on future weekdays but not weekends`(type: PayStatusType) {
     val entity = payStatusPeriod(type = type, startDate = startDate, endDate = null)
 
     assertThat(entity.isActiveOn(LocalDate.of(2026, 1, 2))).isTrue()
     assertThat(entity.isActiveOn(LocalDate.of(2026, 1, 3))).isFalse()
     assertThat(entity.isActiveOn(LocalDate.of(2026, 1, 4))).isFalse()
+  }
+
+  @Test
+  fun `retirement is active at weekends but has no payable sessions`() {
+    val date = LocalDate.of(2026, 1, 3)
+    val entity = payStatusPeriod(type = PayStatusType.RETIRED, startDate = date, endDate = date.plusDays(1))
+    assertThat(entity.isActiveOn(date.minusDays(1))).isFalse()
+    assertThat(entity.isActiveOn(date)).isTrue()
+    assertThat(entity.isActiveOn(date.plusDays(1))).isTrue()
+    assertThat(entity.isActiveOn(date.plusDays(2))).isFalse()
+    assertThat(entity.applicableSessions()).isEmpty()
+    assertThat(entity.type.paymentType).isNull()
   }
 
   @ParameterizedTest

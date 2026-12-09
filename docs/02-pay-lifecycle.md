@@ -8,8 +8,11 @@ specification or approval to change prisoner pay.
 ## Pay-status periods
 
 A pay-status period associates a prisoner and prison with a status type and inclusive start/end
-dates. The end date is optional. The types currently defined are `LONG_TERM_SICK` and
-`SHORT_TERM_SICK`.
+dates. The end date is optional. The types currently defined are `LONG_TERM_SICK`,
+`SHORT_TERM_SICK` and `RETIRED`. `RETIRED` is recorded automatically by the retirement job described in the
+[project README](../README.md#retirement-job); it is status-only and has no payable sessions.
+Retirement periods also support manual create, update and delete under the same date rules as
+long-term sick periods; retirement pay rates and a dedicated early-retirement workflow are not implemented.
 
 The UI creates, updates and deletes pay-status periods through the core API. The orchestration API
 provides read endpoints used by UI journeys; for period reads it combines API records with prisoner
@@ -32,7 +35,8 @@ and omits periods for prisoner numbers not returned by Prisoner Search, logging 
 
 The core API validates create, update and delete operations through type-specific rule registries.
 Deletion is hard deletion and is limited to future periods; an end date cannot be before its start
-date. Exact per-type date and overlap rules are implemented in the relevant
+date. Manual creation does not currently check for overlapping periods, including retirement.
+Per-type date rules are implemented in the relevant
 [pay-status rule classes](../src/main/kotlin/uk/gov/justice/digital/hmpps/prisonerpayapi/service/paystatusperiod/rules).
 The API source is authoritative for validation details.
 

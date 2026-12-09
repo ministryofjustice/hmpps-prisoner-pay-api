@@ -47,6 +47,10 @@ erDiagram
     int payment_amount_pence
     string reference UK
   }
+  prison_configuration {
+    string prison_id PK
+    boolean retirement_active
+  }
 ```
 
 The schema has no declared foreign-key relationship between these tables. A pay-status period and a
@@ -60,10 +64,13 @@ master record.
 | `pay_status_period` | Periods during which a prisoner has a pay status | Indexes on prisoner number, start date, end date and prison code |
 | `pay_rate` | Effective-dated rates by prison and pay-status type | Unique `(prison_code, type, start_date)` constraint; indexes on prison code and start date |
 | `payment` | Generated payment entries | Unique payment reference; indexes on prisoner number, prison code, event date and payment timestamp |
+| `prison_configuration` | Enables retirement processing per prison | `prison_id` primary key; all seeded prisons are inactive |
 
 Rates and payment amounts are integers measured in pence. A payment reference is generated when a
 payment is issued. The database enforces reference uniqueness, but does not define a unique
 constraint on the combination of prisoner, event date and time slot.
+There is no database overlap constraint on retirement periods. The job serializes its own writes
+using prison configuration row locks, but manual creation does not acquire those locks.
 
 ## History, audit and data sensitivity
 

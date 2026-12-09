@@ -1,0 +1,4 @@
+### search for due to retire or retired prisoners
+GET {{prisoner-search-url}}/prison/RSI/prisoners?toDob=1960-01-01&responseFields=prisonerNumber,dateOfBirth,prisonId
+Content-Type: application/json
+Authorization: Bearer {{$auth.token("pay-auth-token")}}

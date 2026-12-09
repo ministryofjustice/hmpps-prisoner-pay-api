@@ -12,6 +12,15 @@ import java.util.*
 interface PayStatusPeriodRepository : JpaRepository<PayStatusPeriod, UUID> {
   @Query(
     """
+      select distinct p.prisonerNumber from PayStatusPeriod p
+      where p.prisonerNumber in :prisonerNumbers and p.type = :type
+      and p.startDate <= :date and (p.endDate is null or p.endDate >= :date)
+    """,
+  )
+  fun findPrisonerNumbersOnDate(prisonerNumbers: Collection<String>, type: PayStatusType, date: LocalDate): Set<String>
+
+  @Query(
+    """
     select psp from PayStatusPeriod psp 
     where psp.startDate <= :latestStartDate
     and (:prisonCode is null or psp.prisonCode = :prisonCode)
