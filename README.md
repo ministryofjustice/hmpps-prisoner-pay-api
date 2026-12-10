@@ -21,6 +21,8 @@ The inclusive `toDob` follows the legislated [State Pension age timetable](https
 including the transitions to ages 67 and 68. For example, on 7 December 2026 the cutoff is
 5 August 1960. The calculation supports run dates from 6 October 2020 and the timetable is
 maintained in code; future changes to legislation must be reflected there.
+See the [retirement transition rules](docs/06-retirement-transition.md) for cohort tables and
+boundary examples.
 
 Set `PRISONER_SEARCH_URL` for the target environment; dev uses
 `https://prisoner-search-dev.prison.service.justice.gov.uk`. Requests use an HMPPS Auth

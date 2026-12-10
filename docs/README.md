@@ -20,6 +20,7 @@ and payment entries; unfinished payment sources and integrations are called out 
 | [3. Database design](03-database-design.md) | Pay-status periods, rates, payment records, prison configuration and schema evolution |
 | [4. Payment job](04-payment-job.md) | Payment and retirement schedules, processing scope and failure checks |
 | [5. External API calls](05-external-api-calls.md) | Calls made by the UI and orchestration API, and the core API's integrations |
+| [6. Retirement transition rules](06-retirement-transition.md) | State Pension age cohorts, eligibility cutoffs and boundary examples |
 
 Diagrams are maintained as Mermaid in Markdown. Database diagrams show selected logical
 relationships, not an exhaustive physical schema.
