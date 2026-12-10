@@ -12,7 +12,8 @@ dates. The end date is optional. The types currently defined are `LONG_TERM_SICK
 `SHORT_TERM_SICK` and `RETIRED`. `RETIRED` is recorded automatically by the retirement job described in the
 [project README](../README.md#retirement-job); it is status-only and has no payable sessions.
 Retirement periods also support manual create, update and delete under the same date rules as
-long-term sick periods; retirement pay rates and a dedicated early-retirement workflow are not implemented.
+long-term sick periods. Retirement rates can be amended; a dedicated early-retirement workflow
+and retirement payment generation are not implemented.
 
 The UI creates, updates and deletes pay-status periods through the core API. The orchestration API
 provides read endpoints used by UI journeys; for period reads it combines API records with prisoner
@@ -58,8 +59,12 @@ allow at most one future rate for a prison and type. A rate effective today can 
 when the requested start date is today. Deletion is restricted to future rates. Database uniqueness
 also applies to `(prison_code, type, start_date)`.
 
-Rates are integer amounts in pence. The migrations contain seed rates for `BCI` and `RSI`; those
-seed rows and their dates are migration data, not a complete statement of live rates.
+Rates are integer amounts in pence. Sick-pay rates are per session; retirement rates are **per day**
+and must be at least 65p, derived from the policy minimum of £3.25 per five-day week. The request
+accepts whole pence only; fractional pence is rejected. Migration data includes sick-pay seed rates
+for `BCI` and `RSI`, and retirement rates of 65p effective 10 December 2026 for prisons in
+`prison_configuration` at migration time. New prison configurations require separate initial-rate
+provisioning. These seed rows are not a complete statement of live rates.
 
 ## Payment records and maturity
 

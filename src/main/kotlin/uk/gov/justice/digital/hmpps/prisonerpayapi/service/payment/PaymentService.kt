@@ -34,7 +34,7 @@ class PaymentService(
     startDate.datesUntil(today).forEach { date ->
       // Get prisoners due special payments
       val payStatusPeriodsByPrisonerNumber = payStatusPeriodRepository.findByPrisonCodeAndDate(prisonCode, date)
-        .filter { it.type.paymentType != null }
+        .filter { it.isPayable() }
         .groupBy { it.prisonerNumber }
 
       val specialPayPrisonerNumbers = payStatusPeriodsByPrisonerNumber.keys

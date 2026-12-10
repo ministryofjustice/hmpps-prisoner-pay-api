@@ -6,8 +6,8 @@ Architecture documentation for the Prisoner Pay API and its
 
 These documents describe the implementation in the related repositories, rather than a proposed
 design or a verification of live infrastructure. Deployment values describe configuration in source
-control. The API's checked-in code supports sick-pay periods and rates, records retirement statuses
-and payment entries; unfinished payment sources and integrations are called out explicitly.
+control. The API's checked-in code supports sick-pay and retirement periods and rates, and records
+sick-pay payment entries; unfinished payment sources and integrations are called out explicitly.
 
 ## Reading guide
 

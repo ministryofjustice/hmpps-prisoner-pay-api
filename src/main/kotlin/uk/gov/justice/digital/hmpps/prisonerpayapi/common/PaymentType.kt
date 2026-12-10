@@ -12,4 +12,9 @@ enum class PaymentType {
     description = "Short Term Sick",
   )
   SHORT_TERM_SICK,
+
+  @Schema(
+    description = "Retirement",
+  )
+  RETIRED,
 }

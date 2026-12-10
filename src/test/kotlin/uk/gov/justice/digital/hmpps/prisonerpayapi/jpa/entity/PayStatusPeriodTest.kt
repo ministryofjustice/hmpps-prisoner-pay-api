@@ -93,7 +93,7 @@ class PayStatusPeriodTest {
   }
 
   @ParameterizedTest
-  @EnumSource(value = PayStatusType::class, names = ["RETIRED"], mode = EnumSource.Mode.EXCLUDE)
+  @EnumSource(PayStatusType::class)
   fun `should map each pay status to its corresponding payment type`(type: PayStatusType) {
     assertThat(requireNotNull(type.paymentType).name).isEqualTo(type.name)
   }
@@ -147,7 +147,7 @@ class PayStatusPeriodTest {
     assertThat(entity.isActiveOn(date.plusDays(1))).isTrue()
     assertThat(entity.isActiveOn(date.plusDays(2))).isFalse()
     assertThat(entity.applicableSessions()).isEmpty()
-    assertThat(entity.type.paymentType).isNull()
+    assertThat(entity.isPayable()).isFalse()
   }
 
   @ParameterizedTest

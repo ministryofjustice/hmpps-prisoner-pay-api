@@ -14,8 +14,9 @@ orchestration service, data model and current payment-processing scope.
 by default in other environments. It searches active prisons from `prison_configuration` and records
 `RETIRED` pay-status periods starting on the job's run date, with no end date and `PRISONER_PAY_API`
 as the creator. Retirement periods support manual create, update and delete through the existing
-period endpoints using the same date rules as long-term sick periods. They do not generate payments,
-and retirement pay rates remain unsupported. No dedicated early-retirement workflow is implemented.
+period endpoints using the same date rules as long-term sick periods. Retirement pay rates can be
+amended, but retirement periods do not yet generate payments. No dedicated early-retirement workflow
+is implemented.
 
 The inclusive `toDob` follows the legislated [State Pension age timetable](https://www.gov.uk/government/publications/state-pension-age-timetable/state-pension-age-timetable),
 including the transitions to ages 67 and 68. For example, on 7 December 2026 the cutoff is
@@ -37,6 +38,11 @@ inactive for retirement processing. To enable a prison, for example:
 ```sql
 update prison_configuration set retirement_active = true where prison_id = 'RSI';
 ```
+
+The retirement rate is stored in whole pence **per day**, with a minimum of 65p (£3.25 per
+five-day week). A migration seeds configured prisons at 65p from 10 December 2026; new prison
+configurations require a separate initial-rate provisioning process. Sick-pay rates remain in pence
+per session. Existing pay-rate rules permit one scheduled future rate per prison and type.
 
 Only active rows are processed. A `RETIRED` period covering the run date prevents another insertion
 for that prisoner, even if recorded at a different prison. Ended and future periods do not prevent

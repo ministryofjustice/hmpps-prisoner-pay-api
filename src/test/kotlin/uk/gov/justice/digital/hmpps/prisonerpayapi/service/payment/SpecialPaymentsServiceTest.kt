@@ -24,7 +24,7 @@ class SpecialPaymentsServiceTest {
     val date = LocalDate.of(2025, 1, 16)
     val retired = payStatusPeriod(type = PayStatusType.RETIRED, startDate = date, endDate = null)
     val sick = payStatusPeriod(startDate = date, endDate = null)
-    val rates = mapOf(sick.type to payRate(startDate = date))
+    val rates = mapOf(sick.type to payRate(startDate = date), retired.type to payRate(type = retired.type, startDate = date))
     assertThat(specialPaymentsService.calcPayments(date, listOf(retired), rates)).isEmpty()
     assertThat(specialPaymentsService.calcPayments(date, listOf(retired, sick), rates)).hasSize(2)
   }

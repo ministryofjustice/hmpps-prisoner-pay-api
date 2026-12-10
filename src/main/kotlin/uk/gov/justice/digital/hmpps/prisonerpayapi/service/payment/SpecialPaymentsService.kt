@@ -23,7 +23,7 @@ class SpecialPaymentsService(
 
     // TODO: What if there are multiple periods for a prisoner even if it should be impossible?
     // TODO: e.g. does this come into play with automating retiring prisoners? If so, we need to handle this better than just taking the first one.
-    val payStatusPeriod = payStatusPeriods.firstOrNull { it.type.paymentType != null } ?: return emptyList()
+    val payStatusPeriod = payStatusPeriods.firstOrNull { it.isPayable() } ?: return emptyList()
     val paymentType = requireNotNull(payStatusPeriod.type.paymentType)
 
     if (!payStatusPeriod.isActiveOn(eventDate)) return emptyList()

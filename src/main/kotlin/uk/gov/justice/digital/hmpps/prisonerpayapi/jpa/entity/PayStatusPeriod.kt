@@ -49,6 +49,8 @@ class PayStatusPeriod(
     PayStatusType.RETIRED -> emptyList()
   }
 
+  fun isPayable() = type.paymentType != null && applicableSessions().isNotEmpty()
+
   fun isActiveOn(date: LocalDate): Boolean {
     val isInDateRange = date >= startDate && (endDate == null || date <= endDate)
 

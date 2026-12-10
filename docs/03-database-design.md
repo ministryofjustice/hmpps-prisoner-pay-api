@@ -66,7 +66,8 @@ master record.
 | `payment` | Generated payment entries | Unique payment reference; indexes on prisoner number, prison code, event date and payment timestamp |
 | `prison_configuration` | Enables retirement processing per prison | `prison_id` primary key; all seeded prisons are inactive |
 
-Rates and payment amounts are integers measured in pence. A payment reference is generated when a
+Rates and payment amounts are integers measured in pence. Retirement rates are per day; sick-pay
+rates are per session. A payment reference is generated when a
 payment is issued. The database enforces reference uniqueness, but does not define a unique
 constraint on the combination of prisoner, event date and time slot.
 There is no database overlap constraint on retirement periods. The job serializes its own writes
