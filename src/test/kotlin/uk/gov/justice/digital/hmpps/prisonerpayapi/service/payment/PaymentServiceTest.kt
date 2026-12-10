@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
@@ -20,6 +21,8 @@ import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.PayRateReposit
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.PayStatusPeriodRepository
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.PaymentRepository
 import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -143,5 +146,42 @@ class PaymentServiceTest {
     paymentService.processPayments("RSI")
 
     verifyNoInteractions(paymentIssuer)
+  }
+
+  @Test
+  fun `retirement only periods do not trigger payment or rate lookups`() {
+    val fixedClock = Clock.fixed(Instant.parse("2026-01-21T12:00:00Z"), ZoneId.of("Europe/London"))
+    val service = PaymentService(payStatusPeriodRepository, paymentRepository, payRateRepository, specialPaymentsService, paymentIssuer, fixedClock, 7)
+    val today = LocalDate.now(fixedClock)
+    val retired = payStatusPeriod(prisonerNumber = "A1111AA", type = PayStatusType.RETIRED, startDate = today.minusDays(30), endDate = null)
+    (1L..7L).forEach { day ->
+      whenever(payStatusPeriodRepository.findByPrisonCodeAndDate("RSI", today.minusDays(day))).thenReturn(listOf(retired))
+    }
+
+    service.processPayments("RSI")
+
+    verifyNoInteractions(paymentRepository, payRateRepository, specialPaymentsService, paymentIssuer)
+  }
+
+  @Test
+  fun `retirement does not prevent sick payments for the same prisoner`() {
+    val fixedClock = Clock.fixed(Instant.parse("2026-01-21T12:00:00Z"), ZoneId.of("Europe/London"))
+    val service = PaymentService(payStatusPeriodRepository, paymentRepository, payRateRepository, specialPaymentsService, paymentIssuer, fixedClock, 1)
+    val date = LocalDate.now(fixedClock).minusDays(1)
+    val retired = payStatusPeriod(prisonerNumber = "A1111AA", type = PayStatusType.RETIRED, startDate = date, endDate = null)
+    val sick = payStatusPeriod(prisonerNumber = "A1111AA", type = PayStatusType.LONG_TERM_SICK, startDate = date, endDate = null)
+    val retiredOnly = payStatusPeriod(prisonerNumber = "B2222BB", type = PayStatusType.RETIRED, startDate = date, endDate = null)
+    val rate = payRate(type = PayStatusType.LONG_TERM_SICK, startDate = date, rate = 65)
+    val due = payment(prisonerNumber = "A1111AA", eventDate = date, paymentAmount = 65)
+    whenever(payStatusPeriodRepository.findByPrisonCodeAndDate("RSI", date)).thenReturn(listOf(retired, sick, retiredOnly))
+    whenever(payRateRepository.findActivePayRates("RSI", date)).thenReturn(listOf(rate))
+    whenever(specialPaymentsService.calcPayments(date, listOf(sick), mapOf(PayStatusType.LONG_TERM_SICK to rate))).thenReturn(listOf(due))
+
+    service.processPayments("RSI")
+
+    verify(paymentRepository).findPayments("A1111AA", date)
+    verify(paymentRepository, never()).findPayments("B2222BB", date)
+    verify(specialPaymentsService).calcPayments(date, listOf(sick), mapOf(PayStatusType.LONG_TERM_SICK to rate))
+    verify(paymentIssuer).issuePayment(due)
   }
 }

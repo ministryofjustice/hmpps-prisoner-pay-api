@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.context.jdbc.Sql
 import org.springframework.test.context.jdbc.SqlMergeMode
@@ -36,6 +37,7 @@ internal const val USERNAME = "TestUser"
 @ExtendWith(HmppsAuthApiExtension::class, PrisonerSearchApiExtension::class)
 @SpringBootTest(webEnvironment = RANDOM_PORT)
 @ActiveProfiles("test")
+@TestPropertySource(properties = ["api.client.id=retirement-test", "api.client.secret=test-secret"])
 @AutoConfigureWebTestClient
 @Sql("classpath:sql/tear-down-all-data.sql")
 abstract class IntegrationTestBase {

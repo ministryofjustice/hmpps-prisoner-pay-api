@@ -26,8 +26,8 @@ boundary examples.
 
 Set `PRISONER_SEARCH_URL` for the target environment; dev uses
 `https://prisoner-search-dev.prison.service.justice.gov.uk`. Requests use an HMPPS Auth
-client-credentials token from `system.client.id` / `system.client.secret` (environment variables
-`SYSTEM_CLIENT_ID` / `SYSTEM_CLIENT_SECRET`), with `read` scope. The client
+client-credentials token from `api.client.id` / `api.client.secret` (environment variables
+`API_CLIENT_ID` / `API_CLIENT_SECRET`), with `read` scope. The client
 must have `ROLE_PRISONER_IN_PRISON_SEARCH` or `ROLE_PRISONER_SEARCH`. Configure the matching
 `HMPPS_AUTH_URL` when running locally.
 

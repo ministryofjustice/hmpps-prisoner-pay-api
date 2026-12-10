@@ -57,7 +57,8 @@ The retirement job calls `GET /prison/{prisonId}/prisoners` with the calculated 
 It processes only prisons with `retirement_active = true` in `prison_configuration`. An injected
 authenticated WebClient obtains bearer tokens through the shared HMPPS `authorisedWebClient` helper.
 The OAuth registration ID is `prisoner-pay-api`, matching the registration in `application.yml`.
-Credentials use `system.client.id` and `system.client.secret`. The request timeout defaults
+Credentials use `api.client.id` and `api.client.secret` (environment variables `API_CLIENT_ID` and
+`API_CLIENT_SECRET`). The request timeout defaults
 to 20 seconds per page (`api.timeout`). Connection failures and HTTP 502 responses are retried
 with exponential backoff, defaulting to two retries starting at 250 milliseconds, configured by
 `prisoner-search.api.retry.max-retries` and `prisoner-search.api.retry.backoff-millis`.

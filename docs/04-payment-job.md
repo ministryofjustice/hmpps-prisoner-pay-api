@@ -66,13 +66,14 @@ and rejects `RETIRE_PRISONERS` messages; retirement runs through the job runner 
 yesterday, inclusive. For each date it:
 
 1. Reads pay-status periods for the prison and date.
-2. Selects prisoners with a period and looks up the active rate for each applicable type.
+2. Selects prisoners with a payable period and looks up the active rate for each applicable type.
 3. If there are no existing payment rows for that prisoner and event date, calculates special
    payments for an active period.
 4. Issues each calculated payment as a separate database transaction.
 
 Current sick-pay period rules produce AM and PM sessions on weekdays. `RETIRED` periods are status-only
-and produce no payments. `PaymentIssuer` generates a reference and makes up to three attempts on
+and excluded from payment candidates, although a prisoner with a separate sick-pay period is still
+processed. `PaymentIssuer` generates a reference and makes up to three attempts on
 database constraint violations with backoff. Missing rates are warned and result in no payment for
 that status period.
 
