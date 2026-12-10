@@ -380,6 +380,20 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
       )
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `should exclude retired periods from search`(activeOnly: Boolean) {
+      seedPayStatusPeriod(request7)
+      seedPayStatusPeriod(request1.copy(prisonerNumber = "H8888HH", type = PayStatusType.RETIRED, endDate = null))
+      seedPayStatusPeriod(request3.copy(prisonerNumber = "I9999II", type = PayStatusType.RETIRED))
+
+      val response = searchPayStatusPeriods(today(), activeOnly, prisonCode = "RSI").successList<PayStatusPeriod>()
+
+      assertThat(response.map { it.type }).contains(PayStatusType.LONG_TERM_SICK, PayStatusType.SHORT_TERM_SICK)
+        .doesNotContain(PayStatusType.RETIRED)
+      assertThat(searchPayStatusPeriods(today(), activeOnly, type = PayStatusType.RETIRED).successList<PayStatusPeriod>()).isEmpty()
+    }
+
     @Test
     fun `should return bad request when the type is not a valid pay status type`() {
       with(searchPayStatusPeriods(today(), type = "INVALID").badRequest()) {
