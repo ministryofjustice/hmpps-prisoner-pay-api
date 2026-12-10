@@ -7,24 +7,24 @@ import com.github.tomakehurst.wiremock.client.WireMock.post
 import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.tomakehurst.wiremock.http.HttpHeader
 import com.github.tomakehurst.wiremock.http.HttpHeaders
-import org.junit.jupiter.api.extension.AfterAllCallback
 import org.junit.jupiter.api.extension.BeforeAllCallback
 import org.junit.jupiter.api.extension.BeforeEachCallback
 import org.junit.jupiter.api.extension.ExtensionContext
-import java.time.LocalDateTime
-import java.time.ZoneOffset
 
 class HmppsAuthApiExtension :
   BeforeAllCallback,
-  AfterAllCallback,
   BeforeEachCallback {
   companion object {
     @JvmField
-    val hmppsAuth = HmppsAuthMockServer()
+    val hmppsAuth = HmppsAuthMockServer().apply { start() }
   }
 
   override fun beforeAll(context: ExtensionContext) {
-    hmppsAuth.start()
+    context.root.getStore(ExtensionContext.Namespace.GLOBAL).computeIfAbsent(
+      HmppsAuthApiExtension::class.java,
+      { AutoCloseable { hmppsAuth.stop() } },
+      AutoCloseable::class.java,
+    )
     hmppsAuth.stubGrantToken()
   }
 
@@ -32,16 +32,9 @@ class HmppsAuthApiExtension :
     hmppsAuth.resetRequests()
     hmppsAuth.stubGrantToken()
   }
-
-  override fun afterAll(context: ExtensionContext) {
-    hmppsAuth.stop()
-  }
 }
 
-class HmppsAuthMockServer : WireMockServer(WIREMOCK_PORT) {
-  companion object {
-    private const val WIREMOCK_PORT = 8090
-  }
+class HmppsAuthMockServer : WireMockServer(0) {
 
   fun stubGrantToken() {
     stubFor(
@@ -54,7 +47,7 @@ class HmppsAuthMockServer : WireMockServer(WIREMOCK_PORT) {
                 {
                   "token_type": "bearer",
                   "access_token": "ABCDE",
-                  "expires_in": ${LocalDateTime.now().plusHours(2).toEpochSecond(ZoneOffset.UTC)}
+                  "expires_in": 3600
                 }
               """.trimIndent(),
             ),

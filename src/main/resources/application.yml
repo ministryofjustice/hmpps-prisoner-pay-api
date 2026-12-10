@@ -17,6 +17,13 @@ spring:
           jwk-set-uri: ${hmpps-auth.url}/.well-known/jwks.json
 
       client:
+        registration:
+          prisoner-pay-api:
+            provider: hmpps-auth
+            client-id: ${api.client.id}
+            client-secret: ${api.client.secret}
+            authorization-grant-type: client_credentials
+            scope: read
         provider:
           hmpps-auth:
             token-uri: ${hmpps-auth.url}/oauth/token
@@ -69,6 +76,9 @@ management:
     info:
       cache:
         time-to-live: 2000ms
+
+prisoner-search:
+  url: ${PRISONER_SEARCH_URL:http://localhost:8091}
 
 springdoc:
   api-docs:

@@ -8,8 +8,8 @@ Current implementation, recorded descriptively. This is not a new architecture a
 
 Prison staff use the Prisoner Pay UI to search for prisoners, manage pay-status periods and manage
 prison-specific pay rates. The UI uses an orchestration API for read journeys that need prisoner
-details and calls the Prisoner Pay API directly for writes. The Prisoner Pay API owns the pay data
-and runs payment processing work.
+details and calls the Prisoner Pay API directly for writes. The Prisoner Pay API owns the pay data,
+runs payment processing work and records retirement statuses.
 
 ## Implementation
 
@@ -20,8 +20,9 @@ flowchart LR
   ui --> api["Prisoner Pay API<br/>Kotlin / Spring Boot"]
   orch --> api
   orch --> search["Prisoner Search API"]
-  api --> db[("PostgreSQL<br/>pay periods, rates, payments")]
-  cron["Kubernetes CronJob"] -->|"internal POST /job-admin/run/MAKE_PAYMENTS"| api
+  api -->|"retirement candidate search"| search
+  api --> db[("PostgreSQL<br/>pay periods, rates, payments, prison configuration")]
+  cron["Kubernetes CronJobs"] -->|"internal job-admin triggers"| api
   api --> jobs["Prisoner pay jobs SQS"]
   jobs --> api
   ui --> auth["HMPPS Auth"]
@@ -31,8 +32,8 @@ flowchart LR
 
 The Prisoner Pay API is the persistence and business-rule boundary for pay-status periods, pay
 rates and generated payment records. Spring MVC resources delegate to services and JPA repositories;
-Flyway migrations define the PostgreSQL schema. The API authenticates incoming JWTs and has no
-business-data REST client to Prisoner Search in this repository.
+Flyway migrations define the PostgreSQL schema. The API authenticates incoming JWTs and calls
+Prisoner Search using client credentials for the retirement job.
 
 The orchestration API reads pay data from the Prisoner Pay API and enriches pay-status periods with
 prisoner details from Prisoner Search. It also exposes a candidate-search endpoint backed by
@@ -57,9 +58,9 @@ API obtains client-credentials tokens for both the core API and Prisoner Search.
 forward a staff member's browser identity as the API bearer token; staff attribution for core API
 writes is derived from the authenticated request context, with a system-user fallback in the API.
 
-The payment CronJob calls an internal job-admin endpoint. That endpoint is marked as protected by
+Both CronJobs call internal job-admin endpoints. Those endpoints are marked as protected by
 ingress rather than by a JWT role; the API security configuration and Helm ingress deny access to
-that path externally. Do not treat this operational route as a public API.
+that path externally. Do not treat these operational routes as public APIs.
 
 ## Consequences and current limits
 
@@ -73,6 +74,9 @@ prison to SQS. The checked-in implementation currently selects `BCI` and `RSI`, 
 special payments from pay-status periods, and persists records in PostgreSQL. Activity-attendance
 payments, top-ups and external payment settlement are not implemented in the inspected service code.
 See the [payment job](04-payment-job.md) for the limits and processing details.
+
+The retirement CronJob runs synchronously through the job runner. It searches enabled prisons and
+records retirement periods without producing payments. See the [retirement job](../README.md#retirement-job).
 
 ## Sources
 
