@@ -1,0 +1,31 @@
+{{- if .Values.cron.retirePrisoners.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: retire-prisoners
+spec:
+  schedule: "{{ .Values.cron.retirePrisoners.schedule }}"
+  timeZone: Europe/London
+  concurrencyPolicy: Forbid
+  failedJobsHistoryLimit: 5
+  startingDeadlineSeconds: 43200
+  successfulJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 345600
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app: hmpps-prisoner-pay-api-retire-prisoners-job
+        spec:
+          restartPolicy: Never
+          activeDeadlineSeconds: 3600
+          containers:
+            - name: retire-prisoners-job
+              image: ghcr.io/ministryofjustice/hmpps-devops-tools
+              args:
+                - /bin/sh
+                - -c
+                - curl --fail --retry 2 -XPOST http://hmpps-prisoner-pay-api/job-admin/run/RETIRE_PRISONERS
+{{- end }}

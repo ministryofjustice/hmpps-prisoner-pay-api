@@ -33,7 +33,9 @@ class PaymentService(
     // For each day in the last n days prior to today...
     startDate.datesUntil(today).forEach { date ->
       // Get prisoners due special payments
-      val payStatusPeriodsByPrisonerNumber = payStatusPeriodRepository.findByPrisonCodeAndDate(prisonCode, date).groupBy { it.prisonerNumber }
+      val payStatusPeriodsByPrisonerNumber = payStatusPeriodRepository.findByPrisonCodeAndDate(prisonCode, date)
+        .filter { it.type.paymentType != null }
+        .groupBy { it.prisonerNumber }
 
       val specialPayPrisonerNumbers = payStatusPeriodsByPrisonerNumber.keys
 

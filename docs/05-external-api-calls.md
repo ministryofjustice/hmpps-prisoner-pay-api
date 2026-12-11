@@ -11,9 +11,9 @@ orchestration API uses its client credentials to request `read` tokens for the P
 Prisoner Search API. The UI uses its configured HMPPS Auth system client for API calls, through the
 shared `hmpps-rest-client`. These system-to-system calls are separate from the staff browser session.
 
-The core API does not have a business-data HTTP client to Prisoner Search or another downstream API.
-It uses HMPPS Auth for JWT verification / OAuth configuration and the HMPPS SQS library for its
-payment work queue.
+The core API calls Prisoner Search from its retirement job, using a client-credentials token from
+HMPPS Auth. It also uses HMPPS Auth for JWT verification and the HMPPS SQS library for its payment
+work queue.
 
 ## UI calls
 
@@ -52,13 +52,25 @@ as an un-enriched period.
 
 ## Core API infrastructure calls and messaging
 
+The retirement job calls `GET /prison/{prisonId}/prisoners` with the calculated inclusive `toDob`,
+`responseFields=prisonerNumber,dateOfBirth,prisonId`, and pagination sorted by prisoner number.
+It processes only prisons with `retirement_active = true` in `prison_configuration`. An injected
+authenticated WebClient obtains bearer tokens through the shared HMPPS `authorisedWebClient` helper.
+The OAuth registration ID is `prisoner-pay-api`, matching the registration in `application.yml`.
+Credentials use `api.client.id` and `api.client.secret` (environment variables `API_CLIENT_ID` and
+`API_CLIENT_SECRET`). The request timeout defaults
+to 20 seconds per page (`api.timeout`). Connection failures and HTTP 502 responses are retried
+with exponential backoff, defaulting to two retries starting at 250 milliseconds, configured by
+`prisoner-search.api.retry.max-retries` and `prisoner-search.api.retry.backoff-millis`.
+Other HTTP errors are not retried by the client; exhausted failures propagate to the job. See the
+[retirement job configuration](../README.md#retirement-job).
+
 HMPPS Auth is configured as the API resource server's JWKS source and OAuth token endpoint. The API
 also configures an Auth health client. Payment work is sent to the logical `prisonerpayjobs` SQS
 queue and consumed by `JobsSqsListener`; queue messages are not HTTP calls and are not an external
 payment-provider integration.
 
-The checked-in API configuration does not show downstream client timeouts, retries or business API
-calls for prisoner identity, payment settlement or activity attendance. The orchestration API's
+The core API still has no external payment settlement or activity attendance client. The orchestration API's
 WebClients use the configured shared `api.timeout` (10 seconds by default) and health timeout (2
 seconds by default); deployment and profile overrides may change URLs and values.
 

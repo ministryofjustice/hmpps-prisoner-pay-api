@@ -77,3 +77,9 @@ Content-Type: application/json
 // @no-log
 DELETE {{ baseUrl }}/pay-rates/01a16392-e440-7a27-82c6-68833936a04a
 Authorization: Bearer {{$auth.token("ui-auth-token")}}
+
+### run retire prisoners job. N.B. no auth required locally. Protected by the ingress configuration in env
+POST {{prisoner-pay-url}}/job-admin/run/RETIRE_PRISONERS
+Content-Type: application/json
+
+{}

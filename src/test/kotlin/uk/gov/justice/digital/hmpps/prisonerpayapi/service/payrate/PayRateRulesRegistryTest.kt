@@ -8,6 +8,7 @@ import uk.gov.justice.digital.hmpps.prisonerpayapi.dto.request.UpdatePayRateRequ
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.entity.PayRate
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.entity.PayStatusType
 import uk.gov.justice.digital.hmpps.prisonerpayapi.service.payrate.rules.LongTermSickPayRateRules
+import uk.gov.justice.digital.hmpps.prisonerpayapi.service.payrate.rules.RetiredPayRateRules
 import uk.gov.justice.digital.hmpps.prisonerpayapi.service.payrate.rules.ShortTermSickPayRateRules
 import java.time.LocalDate
 
@@ -15,7 +16,7 @@ class PayRateRulesRegistryTest {
   @ParameterizedTest
   @EnumSource(PayStatusType::class)
   fun `should return the registered rules for each pay type`(type: PayStatusType) {
-    val allRules = listOf(LongTermSickPayRateRules(), ShortTermSickPayRateRules())
+    val allRules = listOf(LongTermSickPayRateRules(), ShortTermSickPayRateRules(), RetiredPayRateRules())
     val registry = PayRateRulesRegistry(allRules)
 
     assertThat(registry.rulesFor(type)).isSameAs(allRules.single { it.payType() == type })

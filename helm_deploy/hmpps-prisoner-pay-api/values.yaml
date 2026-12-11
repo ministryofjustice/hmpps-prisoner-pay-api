@@ -82,3 +82,6 @@ generic-prometheus-alerts:
 
 cron:
   makePayments: "0 2 * * *"
+  retirePrisoners:
+    enabled: false
+    schedule: "1 0 * * *"

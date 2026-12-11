@@ -12,14 +12,15 @@ flowchart LR
   ui -->|"System client token"| api["Prisoner Pay API"]
   orch -->|"Client-credentials token"| api
   orch -->|"Client-credentials token"| ps["Prisoner Search API"]
+  api -->|"Client-credentials token; retirement search"| ps
   api --> db[("PostgreSQL")]
-  cron["Kubernetes CronJob"] -->|"Internal ingress only"| job["POST /job-admin/run/MAKE_PAYMENTS"]
+  cron["Kubernetes CronJobs"] -->|"Internal service; blocked at external ingress"| job["POST /job-admin/run/{jobName}"]
   job --> api
   api --> sqs["prisonerpayjobs SQS"]
   sqs --> api
   auth["HMPPS Auth"] -. "OAuth / JWKS" .-> ui
   auth -. "OAuth / JWKS" .-> orch
-  auth -. "JWKS" .-> api
+  auth -. "OAuth / JWKS" .-> api
 ```
 
 The staff browser session, service client credentials, internal job trigger and SQS queue are
@@ -73,5 +74,26 @@ sequenceDiagram
 The HTTP trigger's success is not proof that queued work completed. The current calculation only
 creates special-pay entries for the configured prisons and implemented pay-status rules. It does
 not transfer funds to a payment provider.
+
+## Scheduled retirement flow
+
+```mermaid
+sequenceDiagram
+  participant Cron as Retirement CronJob
+  participant Pay as Prisoner Pay API
+  participant Search as Prisoner Search API
+  participant DB as PostgreSQL
+
+  Cron->>Pay: Internal POST /job-admin/run/RETIRE_PRISONERS
+  Pay->>DB: Read retirement-active prisons
+  loop Each active prison
+    Pay->>Search: Fetch pages using pension-age date-of-birth cutoff
+    Pay->>DB: Check and insert missing retirement periods
+  end
+  Pay-->>Cron: Return when processing completes or fails
+```
+
+The retirement job does not use SQS. Each prison's writes are transactional, so successful earlier
+prisons remain committed if a later prison fails.
 
 [Index](README.md) | [High-level design](high-level-design.md)

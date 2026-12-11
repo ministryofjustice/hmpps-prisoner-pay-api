@@ -22,6 +22,7 @@ import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.entity.PayStatusType
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.PayStatusPeriodRepository
 import uk.gov.justice.digital.hmpps.prisonerpayapi.service.paystatusperiod.PayStatusPeriodRulesRegistry
 import uk.gov.justice.digital.hmpps.prisonerpayapi.service.paystatusperiod.rules.LongTermSickPayStatusPeriodRules
+import uk.gov.justice.digital.hmpps.prisonerpayapi.service.paystatusperiod.rules.RetiredPayStatusPeriodRules
 import uk.gov.justice.digital.hmpps.prisonerpayapi.service.paystatusperiod.rules.ShortTermSickPayStatusPeriodRules
 import java.time.Clock
 import java.time.Instant
@@ -35,7 +36,7 @@ class PayStatusPeriodUpdateServiceTest {
 
   private fun today(): LocalDate = LocalDate.now(clock)
 
-  val rulesRegistry = PayStatusPeriodRulesRegistry(listOf(LongTermSickPayStatusPeriodRules(), ShortTermSickPayStatusPeriodRules()))
+  val rulesRegistry = PayStatusPeriodRulesRegistry(listOf(LongTermSickPayStatusPeriodRules(), ShortTermSickPayStatusPeriodRules(), RetiredPayStatusPeriodRules()))
   val service = PayStatusPeriodUpdateService(repository, clock, rulesRegistry)
 
   val captor = argumentCaptor<PayStatusPeriod>()
@@ -172,6 +173,18 @@ class PayStatusPeriodUpdateServiceTest {
     whenever(repository.saveAndFlush(entity)).thenReturn(entity)
 
     assertThat(service.update(UUID1, UpdatePayStatusPeriodRequest()).endDate).isEqualTo(originalEndDate)
+  }
+
+  @Test
+  fun `should allow setting an end date on retired periods`() {
+    val entity = payStatusPeriod(type = PayStatusType.RETIRED, startDate = today(), endDate = null)
+    whenever(repository.findById(UUID1)).thenReturn(Optional.of(entity))
+    whenever(repository.saveAndFlush(entity)).thenReturn(entity)
+
+    val result = service.update(UUID1, UpdatePayStatusPeriodRequest(endDate = today().plusDays(1)))
+
+    assertThat(result.endDate).isEqualTo(today().plusDays(1))
+    verify(repository).saveAndFlush(entity)
   }
 
   @Test
