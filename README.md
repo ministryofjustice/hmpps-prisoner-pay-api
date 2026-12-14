@@ -43,6 +43,9 @@ The retirement rate is stored in whole pence **per day**, with a minimum of 65p 
 five-day week). A migration seeds configured prisons at 65p from 10 December 2026; new prison
 configurations require a separate initial-rate provisioning process. Sick-pay rates remain in pence
 per session. Existing pay-rate rules permit one scheduled future rate per prison and type.
+The payment job pays one retirement daily rate per weekday. For overlapping special-pay periods it
+chooses the highest daily total, preferring retirement on a tie; its usual lookback and
+existing-payment checks apply.
 
 Only active rows are processed. A `RETIRED` period covering the run date prevents another insertion
 for that prisoner, even if recorded at a different prison. Ended and future periods do not prevent

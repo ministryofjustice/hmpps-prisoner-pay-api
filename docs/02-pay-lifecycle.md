@@ -10,7 +10,7 @@ specification or approval to change prisoner pay.
 A pay-status period associates a prisoner and prison with a status type and inclusive start/end
 dates. The end date is optional. The types currently defined are `LONG_TERM_SICK`,
 `SHORT_TERM_SICK` and `RETIRED`. `RETIRED` is recorded automatically by the retirement job described in the
-[project README](../README.md#retirement-job); it is status-only and has no payable sessions.
+[project README](../README.md#retirement-job). Retirement pay is a daily amount, not a session rate.
 Retirement periods also support manual create, update and delete under the same date rules as
 long-term sick periods. Retirement rates can be amended; a dedicated early-retirement workflow
 and retirement payment generation are not implemented.
@@ -70,7 +70,11 @@ provisioning. These seed rows are not a complete statement of live rates.
 
 The core API's `MAKE_PAYMENTS` job finds pay-status periods for a prison over a configurable lookback
 window. For each eligible weekday in the period, a sick-pay period produces AM and PM payment
-records at the active rate. Existing payment records for the same prisoner and event date suppress
+records at the active rate. A retirement period produces one payment at its daily rate, with no
+session slot, on each Monday to Friday. For overlapping special-pay periods, the highest daily total
+is paid; retirement is preferred if totals are equal. A missing rate prevents the comparison and no
+special payment is made for that prisoner and date.
+Existing payment records for the same prisoner and event date suppress
 calculation of additional special payments for that date.
 
 The current implementation has explicit TODOs for paid activity attendance, activity payments,

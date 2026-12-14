@@ -44,12 +44,12 @@ class PayStatusPeriod(
     this.endDate = endDate
   }
 
-  fun applicableSessions() = when (type) {
+  fun applicablePaymentSlots(): List<TimeSlot?> = when (type) {
     PayStatusType.LONG_TERM_SICK, PayStatusType.SHORT_TERM_SICK -> listOf(TimeSlot.AM, TimeSlot.PM)
-    PayStatusType.RETIRED -> emptyList()
+    PayStatusType.RETIRED -> listOf(null)
   }
 
-  fun isPayable() = type.paymentType != null && applicableSessions().isNotEmpty()
+  fun isPayableOn(date: LocalDate) = type.paymentType != null && date.isWeekDay && isActiveOn(date)
 
   fun isActiveOn(date: LocalDate): Boolean {
     val isInDateRange = date >= startDate && (endDate == null || date <= endDate)

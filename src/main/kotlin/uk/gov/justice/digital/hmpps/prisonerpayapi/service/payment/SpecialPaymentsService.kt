@@ -21,21 +21,23 @@ class SpecialPaymentsService(
   fun calcPayments(eventDate: LocalDate, payStatusPeriods: List<PayStatusPeriod>, payRates: Map<PayStatusType, PayRate>): List<Payment> {
     if (payStatusPeriods.isEmpty()) return emptyList()
 
-    // TODO: What if there are multiple periods for a prisoner even if it should be impossible?
-    // TODO: e.g. does this come into play with automating retiring prisoners? If so, we need to handle this better than just taking the first one.
-    val payStatusPeriod = payStatusPeriods.firstOrNull { it.isPayable() } ?: return emptyList()
-    val paymentType = requireNotNull(payStatusPeriod.type.paymentType)
-
-    if (!payStatusPeriod.isActiveOn(eventDate)) return emptyList()
-
-    val payRate = payRates[payStatusPeriod.type]
-    if (payRate == null) {
-      log.warn("No pay rate found for prisoner ${payStatusPeriod.prisonerNumber} and pay status type ${payStatusPeriod.type}")
+    val payablePeriods = payStatusPeriods.filter { it.isPayableOn(eventDate) }
+    val missingRatePeriod = payablePeriods.firstOrNull { it.type !in payRates }
+    if (missingRatePeriod != null) {
+      log.warn("No pay rate found for prisoner ${missingRatePeriod.prisonerNumber} and pay status type ${missingRatePeriod.type}; cannot determine the highest payment")
       return emptyList()
     }
 
+    val (payStatusPeriod, payRate) = payablePeriods
+      .map { it to payRates.getValue(it.type) }
+      .maxWithOrNull(
+        compareBy<Pair<PayStatusPeriod, PayRate>> { (period, rate) -> rate.rate.toLong() * period.applicablePaymentSlots().size }
+          .thenBy { (period, _) -> period.type == PayStatusType.RETIRED },
+      ) ?: return emptyList()
+    val paymentType = requireNotNull(payStatusPeriod.type.paymentType)
+
     return payStatusPeriod
-      .applicableSessions()
+      .applicablePaymentSlots()
       .map { timeSlot ->
         Payment(
           prisonCode = payStatusPeriod.prisonCode,

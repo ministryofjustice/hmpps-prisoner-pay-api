@@ -71,11 +71,12 @@ yesterday, inclusive. For each date it:
    payments for an active period.
 4. Issues each calculated payment as a separate database transaction.
 
-Current sick-pay period rules produce AM and PM sessions on weekdays. `RETIRED` periods are status-only
-and excluded from payment candidates, although a prisoner with a separate sick-pay period is still
-processed. `PaymentIssuer` generates a reference and makes up to three attempts on
-database constraint violations with backoff. Missing rates are warned and result in no payment for
-that status period.
+Current sick-pay period rules produce AM and PM sessions on weekdays. `RETIRED` periods produce one
+daily payment with no session slot from Monday to Friday. For overlapping special-pay periods the
+job pays the highest daily total, preferring retirement on a tie. If any applicable rate is missing,
+the job logs a warning and makes no special payment for that prisoner and date because it cannot
+compare totals. `PaymentIssuer` generates a reference and makes up to three attempts on database
+constraint violations with backoff.
 
 Activity attendance is represented by an empty placeholder set. Activity payments, top-ups and a
 complete prior-payment / idempotency check are TODOs in the payment service. Payment records are

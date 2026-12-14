@@ -101,7 +101,7 @@ class PayStatusPeriodTest {
   @ParameterizedTest
   @EnumSource(value = PayStatusType::class, names = ["RETIRED"], mode = EnumSource.Mode.EXCLUDE)
   fun `should return AM and PM sessions for sick periods`(type: PayStatusType) {
-    assertThat(payStatusPeriod(type = type).applicableSessions()).containsExactly(TimeSlot.AM, TimeSlot.PM)
+    assertThat(payStatusPeriod(type = type).applicablePaymentSlots()).containsExactly(TimeSlot.AM, TimeSlot.PM)
   }
 
   @ParameterizedTest
@@ -139,15 +139,16 @@ class PayStatusPeriodTest {
   }
 
   @Test
-  fun `retirement is active at weekends but has no payable sessions`() {
+  fun `retirement remains active at weekends but is not payable`() {
     val date = LocalDate.of(2026, 1, 3)
     val entity = payStatusPeriod(type = PayStatusType.RETIRED, startDate = date, endDate = date.plusDays(1))
     assertThat(entity.isActiveOn(date.minusDays(1))).isFalse()
     assertThat(entity.isActiveOn(date)).isTrue()
     assertThat(entity.isActiveOn(date.plusDays(1))).isTrue()
     assertThat(entity.isActiveOn(date.plusDays(2))).isFalse()
-    assertThat(entity.applicableSessions()).isEmpty()
-    assertThat(entity.isPayable()).isFalse()
+    assertThat(entity.applicablePaymentSlots()).containsExactly(null)
+    assertThat(entity.isPayableOn(date)).isFalse()
+    assertThat(entity.isPayableOn(date.plusDays(1))).isFalse()
   }
 
   @ParameterizedTest

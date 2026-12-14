@@ -20,8 +20,8 @@ GET {{ baseUrl }}/pay-status-periods?
     type=LONG_TERM_SICK
 Authorization: Bearer {{$auth.token("orchestrator-auth-token")}}
 
-### Create a new pay status period
-
+### Create a new LONG_TERM_SICK pay status for a prisoner
+< pay-status-dates.js
 // @no-log
 POST {{ baseUrl }}/pay-status-periods
 Authorization: Bearer {{$auth.token("ui-auth-token")}}
@@ -29,10 +29,23 @@ Content-Type: application/json
 
 {
     "prisonCode": "RSI",
-    "prisonerNumber": "G3096GX",
+    "prisonerNumber": "G1598VP",
     "type": "LONG_TERM_SICK",
-    "startDate": "2025-12-02",
-    "endDate": "2026-03-07"
+    "startDate": "{{startDate}}",
+    "endDate": "{{endDate}}"
+}
+
+### Create a new RETIRED pay status for a prisoner
+< pay-status-dates.js
+POST {{ baseUrl }}/pay-status-periods
+Authorization: Bearer {{$auth.token("ui-auth-token")}}
+Content-Type: application/json
+
+{
+  "prisonCode": "RSI",
+  "prisonerNumber": "G1598VP",
+  "type": "RETIRED",
+  "startDate": "{{startDate}}"
 }
 
 ### Update a pay status period
@@ -78,8 +91,16 @@ Content-Type: application/json
 DELETE {{ baseUrl }}/pay-rates/01a16392-e440-7a27-82c6-68833936a04a
 Authorization: Bearer {{$auth.token("ui-auth-token")}}
 
-### run retire prisoners job. N.B. no auth required locally. Protected by the ingress configuration in env
-POST {{prisoner-pay-url}}/job-admin/run/RETIRE_PRISONERS
+### Admin JOBS. N.B. no auth required locally. Protected by the ingress configuration in env###
+
+### run retire prisoners job
+POST {{baseUrl}}/job-admin/run/RETIRE_PRISONERS
+Content-Type: application/json
+
+{}
+
+### run make payments job
+POST {{baseUrl}}/job-admin/run/MAKE_PAYMENTS
 Content-Type: application/json
 
 {}

@@ -67,7 +67,7 @@ master record.
 | `prison_configuration` | Enables retirement processing per prison | `prison_id` primary key; all seeded prisons are inactive |
 
 Rates and payment amounts are integers measured in pence. Retirement rates are per day; sick-pay
-rates are per session. A payment reference is generated when a
+rates are per session. Daily retirement payments have no time slot. A payment reference is generated when a
 payment is issued. The database enforces reference uniqueness, but does not define a unique
 constraint on the combination of prisoner, event date and time slot.
 There is no database overlap constraint on retirement periods. The job serializes its own writes
