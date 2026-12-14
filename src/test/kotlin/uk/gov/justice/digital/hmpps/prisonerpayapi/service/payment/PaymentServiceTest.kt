@@ -21,7 +21,6 @@ import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.PayStatusPerio
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.PaymentRepository
 import java.time.Clock
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
