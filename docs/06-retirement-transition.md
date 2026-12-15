@@ -16,7 +16,8 @@ supports dates from **6 October 2020** onwards; earlier dates are rejected rathe
 historical pension schedules.
 
 Age eligibility does not itself guarantee a new period: the job skips a prisoner with a `RETIRED`
-period covering the run date. Retirement is status-only and does not create payments. See the
+period covering the run date. The payment job pays eligible retirement periods once per weekday
+at the daily rate. See the
 [retirement job](../README.md#retirement-job) for configuration and processing details.
 
 ## Transition from 66 to 67

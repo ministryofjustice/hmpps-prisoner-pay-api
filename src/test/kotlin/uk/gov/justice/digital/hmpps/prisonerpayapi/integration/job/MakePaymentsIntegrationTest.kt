@@ -17,6 +17,7 @@ import uk.gov.justice.digital.hmpps.prisonerpayapi.helper.clearQueues
 import uk.gov.justice.digital.hmpps.prisonerpayapi.integration.IntegrationTestBase
 import uk.gov.justice.digital.hmpps.prisonerpayapi.job.JobType
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.PaymentRepository
+import uk.gov.justice.digital.hmpps.prisonerpayapi.service.payment.PaymentService
 import uk.gov.justice.hmpps.sqs.HmppsQueue
 import java.time.Instant
 import java.time.LocalDate
@@ -25,6 +26,9 @@ import java.time.LocalDateTime
 class MakePaymentsIntegrationTest : IntegrationTestBase() {
   @Autowired
   lateinit var paymentRepository: PaymentRepository
+
+  @Autowired
+  lateinit var paymentService: PaymentService
 
   private val jobsQueue by lazy { hmppsQueueService.findByQueueId("prisonerpayjobs") as HmppsQueue }
   private val jobsClient by lazy { jobsQueue.sqsClient }
@@ -35,7 +39,33 @@ class MakePaymentsIntegrationTest : IntegrationTestBase() {
   }
 
   @Test
-  @Sql("classpath:sql/make-payments/make-payments-1.sql")
+  @Sql("classpath:sql/make-payments/retired-and-long-term-sick.sql")
+  fun `highest daily special pay is paid on weekdays`() {
+    whenever(clock.instant()).thenReturn(Instant.parse("2026-01-21T02:00:00Z"))
+
+    paymentService.processPayments("RSI")
+    paymentService.processPayments("RSI")
+
+    val payments = paymentRepository.findAll()
+    assertThat(payments).allSatisfy {
+      assertThat(it.reference).hasSize(12)
+    }
+    assertThat(payments).extracting("eventDate", "prisonerNumber", "paymentType", "timeSlot", "paymentAmount").containsExactlyInAnyOrder(
+      Tuple(LocalDate.of(2026, 1, 14), "A1111AA", PaymentType.LONG_TERM_SICK, TimeSlot.AM, 40),
+      Tuple(LocalDate.of(2026, 1, 14), "A1111AA", PaymentType.LONG_TERM_SICK, TimeSlot.PM, 40),
+      Tuple(LocalDate.of(2026, 1, 15), "A1111AA", PaymentType.LONG_TERM_SICK, TimeSlot.AM, 40),
+      Tuple(LocalDate.of(2026, 1, 15), "A1111AA", PaymentType.LONG_TERM_SICK, TimeSlot.PM, 40),
+      Tuple(LocalDate.of(2026, 1, 16), "A1111AA", PaymentType.LONG_TERM_SICK, TimeSlot.AM, 40),
+      Tuple(LocalDate.of(2026, 1, 16), "A1111AA", PaymentType.LONG_TERM_SICK, TimeSlot.PM, 40),
+      Tuple(LocalDate.of(2026, 1, 19), "A1111AA", PaymentType.RETIRED, null, 75),
+      Tuple(LocalDate.of(2026, 1, 20), "A1111AA", PaymentType.RETIRED, null, 75),
+      Tuple(LocalDate.of(2026, 1, 16), "B2222BB", PaymentType.RETIRED, null, 65),
+      Tuple(LocalDate.of(2026, 1, 19), "B2222BB", PaymentType.RETIRED, null, 75),
+    )
+  }
+
+  @Test
+  @Sql("classpath:sql/make-payments/long-term-sick.sql")
   fun `should make payments`() {
     whenever(clock.instant()).thenReturn(Instant.parse("2026-01-21T02:00:00.00Z"))
 

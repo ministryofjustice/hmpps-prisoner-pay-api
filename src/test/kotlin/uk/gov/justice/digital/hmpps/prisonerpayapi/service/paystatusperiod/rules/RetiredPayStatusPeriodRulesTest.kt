@@ -6,11 +6,8 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import uk.gov.justice.digital.hmpps.prisonerpayapi.dto.request.UpdatePayStatusPeriodRequest
 import uk.gov.justice.digital.hmpps.prisonerpayapi.helper.createPayStatusPeriodRequest
-import uk.gov.justice.digital.hmpps.prisonerpayapi.helper.payRate
 import uk.gov.justice.digital.hmpps.prisonerpayapi.helper.payStatusPeriod
-import uk.gov.justice.digital.hmpps.prisonerpayapi.helper.updatePayRateRequest
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.entity.PayStatusType
-import uk.gov.justice.digital.hmpps.prisonerpayapi.service.payrate.rules.RetiredPayRateRules
 import java.time.LocalDate
 
 class RetiredPayStatusPeriodRulesTest {
@@ -49,16 +46,5 @@ class RetiredPayStatusPeriodRulesTest {
     assertThatThrownBy {
       rules.validateDeleteRequest(payStatusPeriod(type = PayStatusType.RETIRED, startDate = today, endDate = null), today)
     }.hasMessage("Cannot delete a pay status period with a start date in the past or today")
-  }
-
-  @Test
-  fun `retirement rates remain unsupported`() {
-    val rateRules = RetiredPayRateRules()
-    val rate = payRate(type = PayStatusType.RETIRED)
-    assertThat(rateRules.payType()).isEqualTo(PayStatusType.RETIRED)
-    assertThatThrownBy { rateRules.validateUpdateRequest(rate, updatePayRateRequest(), today) }
-      .hasMessage("RETIRED status does not support pay rates")
-    assertThatThrownBy { rateRules.validateDeleteRequest(rate, today) }
-      .hasMessage("RETIRED status does not support pay rates")
   }
 }

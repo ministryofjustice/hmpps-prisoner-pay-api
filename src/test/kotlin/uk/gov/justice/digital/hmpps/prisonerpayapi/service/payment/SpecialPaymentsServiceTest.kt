@@ -3,6 +3,7 @@ package uk.gov.justice.digital.hmpps.prisonerpayapi.service.payment
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
 import uk.gov.justice.digital.hmpps.prisonerpayapi.common.TimeSlot
 import uk.gov.justice.digital.hmpps.prisonerpayapi.helper.payRate
@@ -19,14 +20,87 @@ class SpecialPaymentsServiceTest {
 
   val specialPaymentsService = SpecialPaymentsService(clock)
 
-  @Test
-  fun `retirement generates no payments and does not hide a sick pay period`() {
+  @ParameterizedTest
+  @CsvSource(
+    "2025-01-13, true",
+    "2025-01-14, true",
+    "2025-01-15, true",
+    "2025-01-16, true",
+    "2025-01-17, true",
+    "2025-01-18, false",
+    "2025-01-19, false",
+  )
+  fun `retirement pays a daily rate only on weekdays`(date: LocalDate, payable: Boolean) {
+    val retired = payStatusPeriod(type = PayStatusType.RETIRED, startDate = LocalDate.of(2025, 1, 13), endDate = LocalDate.of(2025, 1, 19))
+    val rate = payRate(type = PayStatusType.RETIRED, rate = 65)
+    val result = specialPaymentsService.calcPayments(date, listOf(retired), mapOf(retired.type to rate))
+
+    if (payable) {
+      assertThat(result).hasSize(1)
+      with(result.single()) {
+        assertThat(timeSlot).isNull()
+        assertThat(paymentType).isEqualTo(retired.type.paymentType)
+        assertThat(eventDate).isEqualTo(date)
+        assertThat(paymentAmount).isEqualTo(65)
+        assertThat(prisonerNumber).isEqualTo(retired.prisonerNumber)
+        assertThat(prisonCode).isEqualTo(retired.prisonCode)
+        assertThat(paymentDateTime).isEqualTo(LocalDateTime.now(clock))
+      }
+    } else {
+      assertThat(result).isEmpty()
+    }
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+    "65, 40, LONG_TERM_SICK, 2",
+    "85, 40, RETIRED, 1",
+    "80, 40, RETIRED, 1",
+    "2147483647, 2147483647, LONG_TERM_SICK, 2",
+  )
+  fun `highest daily total takes precedence regardless of period order`(
+    retirementRate: Int,
+    sickRate: Int,
+    expected: PayStatusType,
+    count: Int,
+  ) {
     val date = LocalDate.of(2025, 1, 16)
-    val retired = payStatusPeriod(type = PayStatusType.RETIRED, startDate = date, endDate = null)
+    val retired = payStatusPeriod(type = PayStatusType.RETIRED, startDate = date, endDate = date)
     val sick = payStatusPeriod(startDate = date, endDate = null)
-    val rates = mapOf(sick.type to payRate(startDate = date))
-    assertThat(specialPaymentsService.calcPayments(date, listOf(retired), rates)).isEmpty()
-    assertThat(specialPaymentsService.calcPayments(date, listOf(retired, sick), rates)).hasSize(2)
+    val rates = mapOf(
+      sick.type to payRate(startDate = date, rate = sickRate),
+      retired.type to payRate(type = retired.type, startDate = date, rate = retirementRate),
+    )
+    listOf(listOf(retired, sick), listOf(sick, retired)).forEach { periods ->
+      val payments = specialPaymentsService.calcPayments(date, periods, rates)
+      assertThat(payments).hasSize(count)
+      assertThat(payments).allSatisfy {
+        assertThat(it.paymentType).isEqualTo(expected.paymentType)
+        assertThat(it.paymentAmount).isEqualTo(if (expected == PayStatusType.RETIRED) retirementRate else sickRate)
+      }
+      assertThat(payments.map { it.timeSlot }).isEqualTo(if (expected == PayStatusType.RETIRED) listOf(null) else listOf(TimeSlot.AM, TimeSlot.PM))
+    }
+    assertThat(specialPaymentsService.calcPayments(date.plusDays(1), listOf(retired, sick), rates)).hasSize(2)
+    assertThat(specialPaymentsService.calcPayments(date, listOf(sick, retired), rates - retired.type)).isEmpty()
+    assertThat(specialPaymentsService.calcPayments(date, listOf(sick, retired), rates - sick.type)).isEmpty()
+  }
+
+  @Test
+  fun `highest daily total is selected among overlapping sick statuses`() {
+    val date = LocalDate.of(2025, 1, 16)
+    val longTerm = payStatusPeriod(type = PayStatusType.LONG_TERM_SICK, startDate = date, endDate = null)
+    val shortTerm = payStatusPeriod(type = PayStatusType.SHORT_TERM_SICK, startDate = date, endDate = null)
+    val rates = mapOf(
+      longTerm.type to payRate(type = longTerm.type, rate = 40),
+      shortTerm.type to payRate(type = shortTerm.type, rate = 60),
+    )
+    listOf(listOf(longTerm, shortTerm), listOf(shortTerm, longTerm)).forEach { periods ->
+      val payments = specialPaymentsService.calcPayments(date, periods, rates)
+      assertThat(payments).hasSize(2).allSatisfy {
+        assertThat(it.paymentType).isEqualTo(shortTerm.type.paymentType)
+        assertThat(it.paymentAmount).isEqualTo(60)
+      }
+    }
   }
 
   @ParameterizedTest
@@ -77,7 +151,7 @@ class SpecialPaymentsServiceTest {
 
   @ParameterizedTest
   @EnumSource(PayStatusType::class)
-  fun `should use first pay status period if multiple exist`(type: PayStatusType) {
+  fun `should use an active pay status period when an earlier period is inactive`(type: PayStatusType) {
     val eventDate = LocalDate.of(2025, 1, 16)
 
     val payStatusPeriod1 = payStatusPeriod(type = type, startDate = eventDate.plusDays(1), endDate = null)
@@ -87,7 +161,7 @@ class SpecialPaymentsServiceTest {
 
     val result = specialPaymentsService.calcPayments(eventDate, listOf(payStatusPeriod1, payStatusPeriod2), mapOf(type to payRate))
 
-    assertThat(result).isEmpty()
+    assertThat(result).hasSize(if (type == PayStatusType.RETIRED) 1 else 2)
   }
 
   @ParameterizedTest

@@ -25,7 +25,7 @@ class Payment(
   val eventDate: LocalDate,
 
   @Enumerated(EnumType.STRING)
-  val timeSlot: TimeSlot,
+  val timeSlot: TimeSlot?,
 
   @Enumerated(EnumType.STRING)
   val paymentType: PaymentType,
