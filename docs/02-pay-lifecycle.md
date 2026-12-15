@@ -13,7 +13,7 @@ dates. The end date is optional. The types currently defined are `LONG_TERM_SICK
 [project README](../README.md#retirement-job). Retirement pay is a daily amount, not a session rate.
 Retirement periods also support manual create, update and delete under the same date rules as
 long-term sick periods. Retirement rates can be amended; a dedicated early-retirement workflow
-and retirement payment generation are not implemented.
+is not implemented.
 
 The UI creates, updates and deletes pay-status periods through the core API. The orchestration API
 provides read endpoints used by UI journeys; for period reads it combines API records with prisoner
