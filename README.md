@@ -15,7 +15,7 @@ by default in other environments. It searches active prisons from `prison_config
 `RETIRED` pay-status periods starting on the job's run date, with no end date and `PRISONER_PAY_API`
 as the creator. Retirement periods support manual create, update and delete through the existing
 period endpoints using the same date rules as long-term sick periods. Retirement pay rates can be
-amended, but retirement periods do not yet generate payments. No dedicated early-retirement workflow
+amended, and eligible retirement periods generate weekday payments. No dedicated early-retirement workflow
 is implemented.
 
 The inclusive `toDob` follows the legislated [State Pension age timetable](https://www.gov.uk/government/publications/state-pension-age-timetable/state-pension-age-timetable),
