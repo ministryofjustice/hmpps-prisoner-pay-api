@@ -648,8 +648,8 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
   }
 
   @Nested
-  @DisplayName("Delete a future short term sick pay status period")
-  inner class DeleteShortTermSickPayStatusPeriod {
+  @DisplayName("Delete pay status periods by type")
+  inner class DeletePayStatusPeriodByType {
     private val fixedToday = LocalDate.of(2026, 1, 15)
 
     @BeforeEach
@@ -658,11 +658,18 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = [false, true])
-    fun `should delete an STS period starting tomorrow`(openEnded: Boolean) {
+    @CsvSource(
+      "LONG_TERM_SICK, false",
+      "LONG_TERM_SICK, true",
+      "SHORT_TERM_SICK, false",
+      "SHORT_TERM_SICK, true",
+      "RETIRED, false",
+      "RETIRED, true",
+    )
+    fun `should delete a period starting tomorrow`(type: PayStatusType, openEnded: Boolean) {
       val period = createPayStatusPeriod(
         createPayStatusPeriodRequest(
-          type = PayStatusType.SHORT_TERM_SICK,
+          type = type,
           startDate = fixedToday.plusDays(1),
           endDate = if (openEnded) null else fixedToday.plusDays(10),
         ),
@@ -675,11 +682,19 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
     }
 
     @ParameterizedTest
-    @CsvSource("-1, false", "-1, true", "0, false", "0, true")
-    fun `should reject deleting STS starting yesterday or today without changing the stored period`(startOffset: Long, openEnded: Boolean) {
+    @CsvSource(
+      "LONG_TERM_SICK, -1, false", "LONG_TERM_SICK, -1, true", "LONG_TERM_SICK, 0, false", "LONG_TERM_SICK, 0, true",
+      "SHORT_TERM_SICK, -1, false", "SHORT_TERM_SICK, -1, true", "SHORT_TERM_SICK, 0, false", "SHORT_TERM_SICK, 0, true",
+      "RETIRED, -1, false", "RETIRED, -1, true", "RETIRED, 0, false", "RETIRED, 0, true",
+    )
+    fun `should reject deleting periods starting yesterday or today without changing the stored period`(
+      type: PayStatusType,
+      startOffset: Long,
+      openEnded: Boolean,
+    ) {
       val period = seedPayStatusPeriod(
         createPayStatusPeriodRequest(
-          type = PayStatusType.SHORT_TERM_SICK,
+          type = type,
           startDate = fixedToday.plusDays(startOffset),
           endDate = if (openEnded) null else fixedToday.plusDays(10),
         ),
