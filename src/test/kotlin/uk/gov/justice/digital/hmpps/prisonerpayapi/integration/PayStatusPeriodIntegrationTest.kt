@@ -528,6 +528,49 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
     }
 
     @Test
+    fun `should set and change the end date of a retirement period`() {
+      val original = createPayStatusPeriod(
+        createPayStatusPeriodRequest(type = PayStatusType.RETIRED, startDate = today(), endDate = null),
+      ).success<PayStatusPeriod>()
+      val firstEndDate = today().plusYears(1)
+
+      with(updatePayStatusPeriod(original.id, updatePayStatusPeriodRequest(endDate = firstEndDate)).success<PayStatusPeriod>()) {
+        assertThat(type).isEqualTo(PayStatusType.RETIRED)
+        assertThat(endDate).isEqualTo(firstEndDate)
+      }
+      assertThat(payStatusPeriodRepository.findById(original.id).orElseThrow().endDate).isEqualTo(firstEndDate)
+
+      val changedEndDate = today().plusMonths(6)
+      with(updatePayStatusPeriod(original.id, updatePayStatusPeriodRequest(endDate = changedEndDate)).success<PayStatusPeriod>()) {
+        assertThat(type).isEqualTo(PayStatusType.RETIRED)
+        assertThat(endDate).isEqualTo(changedEndDate)
+      }
+      assertThat(getPayStatusPeriod(original.id).success<PayStatusPeriod>().endDate).isEqualTo(changedEndDate)
+      assertThat(payStatusPeriodRepository.findById(original.id).orElseThrow().endDate).isEqualTo(changedEndDate)
+    }
+
+    @Test
+    fun `should reject changing the end date of an expired retirement period`() {
+      val original = seedPayStatusPeriod(
+        createPayStatusPeriodRequest(
+          type = PayStatusType.RETIRED,
+          startDate = today().minusDays(10),
+          endDate = today().minusDays(1),
+        ),
+      )
+      val id = requireNotNull(original.id)
+
+      with(updatePayStatusPeriod(id, updatePayStatusPeriodRequest(endDate = today().plusDays(1))).badRequest()) {
+        assertThat(status).isEqualTo(HttpStatus.BAD_REQUEST.value())
+        assertThat(userMessage).isEqualTo("Validation failure: Cannot update an expired pay status period")
+        assertThat(developerMessage).isEqualTo("Cannot update an expired pay status period")
+      }
+
+      assertThat(getPayStatusPeriod(id).success<PayStatusPeriod>().endDate).isEqualTo(original.endDate)
+      assertThat(payStatusPeriodRepository.findById(id).orElseThrow().endDate).isEqualTo(original.endDate)
+    }
+
+    @Test
     fun `should remove the end date of the pay status period`() {
       with(createPayStatusPeriod(createPayStatusPeriodRequest()).success<PayStatusPeriod>()) {
         updatePayStatusPeriod(id, updatePayStatusPeriodRequest(endDate = null, removeEndDate = true)).success<PayStatusPeriod>()

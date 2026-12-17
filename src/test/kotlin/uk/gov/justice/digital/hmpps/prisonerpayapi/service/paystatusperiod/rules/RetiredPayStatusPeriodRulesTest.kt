@@ -36,15 +36,35 @@ class RetiredPayStatusPeriodRulesTest {
 
   @Test
   fun `retirement rejects changes to expired periods and deletion of started periods`() {
-    assertThatThrownBy {
-      rules.validateUpdateRequest(
-        payStatusPeriod(type = PayStatusType.RETIRED, startDate = today.minusDays(2), endDate = today.minusDays(1)),
-        UpdatePayStatusPeriodRequest(removeEndDate = true),
-        today,
-      )
-    }.hasMessage("Cannot update an expired pay status period")
+    val expiredPeriod = payStatusPeriod(type = PayStatusType.RETIRED, startDate = today.minusDays(2), endDate = today.minusDays(1))
+    listOf(UpdatePayStatusPeriodRequest(removeEndDate = true), UpdatePayStatusPeriodRequest(endDate = today.plusDays(1)))
+      .forEach { request ->
+        assertThatThrownBy {
+          rules.validateUpdateRequest(expiredPeriod, request, today)
+        }.hasMessage("Cannot update an expired pay status period")
+      }
+
     assertThatThrownBy {
       rules.validateDeleteRequest(payStatusPeriod(type = PayStatusType.RETIRED, startDate = today, endDate = null), today)
     }.hasMessage("Cannot delete a pay status period with a start date in the past or today")
+  }
+
+  @Test
+  fun `retirement allows changing an active period end date without a maximum duration`() {
+    val activePeriod = payStatusPeriod(type = PayStatusType.RETIRED, startDate = today.minusDays(10), endDate = today.plusDays(5))
+    val newEndDate = today.plusYears(20)
+
+    assertThatCode {
+      rules.validateUpdateRequest(activePeriod, UpdatePayStatusPeriodRequest(endDate = newEndDate), today)
+    }.doesNotThrowAnyException()
+  }
+
+  @Test
+  fun `retirement end date can be changed on its final active day`() {
+    val periodEndingToday = payStatusPeriod(type = PayStatusType.RETIRED, startDate = today.minusDays(10), endDate = today)
+
+    assertThatCode {
+      rules.validateUpdateRequest(periodEndingToday, UpdatePayStatusPeriodRequest(endDate = today.plusDays(1)), today)
+    }.doesNotThrowAnyException()
   }
 }

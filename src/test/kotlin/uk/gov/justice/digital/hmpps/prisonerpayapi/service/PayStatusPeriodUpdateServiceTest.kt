@@ -11,6 +11,7 @@ import org.mockito.Mockito.mock
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
@@ -175,16 +176,23 @@ class PayStatusPeriodUpdateServiceTest {
     assertThat(service.update(UUID1, UpdatePayStatusPeriodRequest()).endDate).isEqualTo(originalEndDate)
   }
 
-  @Test
-  fun `should allow setting an end date on retired periods`() {
-    val entity = payStatusPeriod(type = PayStatusType.RETIRED, startDate = today(), endDate = null)
+  @ParameterizedTest
+  @ValueSource(longs = [-10, 10])
+  fun `should allow setting and changing an end date on started and future retired periods`(startOffset: Long) {
+    val entity = payStatusPeriod(type = PayStatusType.RETIRED, startDate = today().plusDays(startOffset), endDate = null)
     whenever(repository.findById(UUID1)).thenReturn(Optional.of(entity))
     whenever(repository.saveAndFlush(entity)).thenReturn(entity)
 
-    val result = service.update(UUID1, UpdatePayStatusPeriodRequest(endDate = today().plusDays(1)))
+    val firstEndDate = today().plusDays(365)
+    val result = service.update(UUID1, UpdatePayStatusPeriodRequest(endDate = firstEndDate))
 
-    assertThat(result.endDate).isEqualTo(today().plusDays(1))
-    verify(repository).saveAndFlush(entity)
+    assertThat(result.endDate).isEqualTo(firstEndDate)
+
+    val changedEndDate = today().plusDays(30)
+    val changedResult = service.update(UUID1, UpdatePayStatusPeriodRequest(endDate = changedEndDate))
+
+    assertThat(changedResult.endDate).isEqualTo(changedEndDate)
+    verify(repository, times(2)).saveAndFlush(entity)
   }
 
   @Test
