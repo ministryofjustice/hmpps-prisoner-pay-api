@@ -32,6 +32,20 @@ class RetirePrisonersJobHandlerTest {
   private val handler = RetirePrisonersJobHandler(prisons, search, service, clock)
 
   @Test
+  fun `handles a prison using the supplied job start time`() {
+    val runAt = LocalDateTime.of(2026, 4, 6, 12, 0)
+    val cutoff = LocalDate.of(1960, 4, 5)
+    val candidates = listOf(RetirementPrisoner("A1234BC", cutoff, "RSI"))
+    whenever(search.findPrisoners("RSI", cutoff)).thenReturn(candidates)
+
+    handler.handleRetirementForPrison("RSI", runAt)
+
+    verify(search).findPrisoners("RSI", cutoff)
+    verify(service).recordRetirements("RSI", candidates, runAt)
+    verifyNoInteractions(prisons)
+  }
+
+  @Test
   fun `calculates cutoff and records candidates for each active prison`(output: CapturedOutput) {
     val cutoff = LocalDate.of(1960, 8, 5)
     whenever(prisons.findByRetirementActiveTrueOrderByPrisonId()).thenReturn(listOf(PrisonConfiguration("BCI", true), PrisonConfiguration("RSI", true)))
