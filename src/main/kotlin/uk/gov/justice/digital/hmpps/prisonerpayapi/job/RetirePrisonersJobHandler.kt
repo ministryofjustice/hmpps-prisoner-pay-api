@@ -28,9 +28,7 @@ class RetirePrisonersJobHandler(
       val prisons = prisonConfigurationRepository.findByRetirementActiveTrueOrderByPrisonId()
       log.info("Retirement job processing {} active prisons with toDob {}", prisons.size, toDateOfBirth)
       prisons.forEach { prison ->
-        val prisoners = prisonerSearchClient.findPrisoners(prison.prisonId, toDateOfBirth)
-        val inserted = retirementService.recordRetirements(prison.prisonId, prisoners, runAt)
-        log.info("Retirement job inserted {} periods for prison {}", inserted, prison.prisonId)
+        handleRetirementForPrison(prison.prisonId, runAt)
       }
       completed = true
     } finally {
@@ -41,6 +39,13 @@ class RetirePrisonersJobHandler(
         log.warn("Retirement job failed after {} ms", elapsedMillis)
       }
     }
+  }
+
+  fun handleRetirementForPrison(prisonId: String, runAt: LocalDateTime) {
+    val toDateOfBirth = latestRetiredDob(runAt.toLocalDate())
+    val prisoners = prisonerSearchClient.findPrisoners(prisonId, toDateOfBirth)
+    val inserted = retirementService.recordRetirements(prisonId, prisoners, runAt)
+    log.info("Retirement job inserted {} periods for prison {}", inserted, prisonId)
   }
 
   companion object {
