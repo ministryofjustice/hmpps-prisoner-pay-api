@@ -565,6 +565,49 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
     }
 
     @Test
+    fun `should set and change the end date of a retirement period`() {
+      val original = createPayStatusPeriod(
+        createPayStatusPeriodRequest(type = PayStatusType.RETIRED, startDate = today(), endDate = null),
+      ).success<PayStatusPeriod>()
+      val firstEndDate = today().plusYears(1)
+
+      with(updatePayStatusPeriod(original.id, updatePayStatusPeriodRequest(endDate = firstEndDate)).success<PayStatusPeriod>()) {
+        assertThat(type).isEqualTo(PayStatusType.RETIRED)
+        assertThat(endDate).isEqualTo(firstEndDate)
+      }
+      assertThat(payStatusPeriodRepository.findById(original.id).orElseThrow().endDate).isEqualTo(firstEndDate)
+
+      val changedEndDate = today().plusMonths(6)
+      with(updatePayStatusPeriod(original.id, updatePayStatusPeriodRequest(endDate = changedEndDate)).success<PayStatusPeriod>()) {
+        assertThat(type).isEqualTo(PayStatusType.RETIRED)
+        assertThat(endDate).isEqualTo(changedEndDate)
+      }
+      assertThat(getPayStatusPeriod(original.id).success<PayStatusPeriod>().endDate).isEqualTo(changedEndDate)
+      assertThat(payStatusPeriodRepository.findById(original.id).orElseThrow().endDate).isEqualTo(changedEndDate)
+    }
+
+    @Test
+    fun `should reject changing the end date of an expired retirement period`() {
+      val original = seedPayStatusPeriod(
+        createPayStatusPeriodRequest(
+          type = PayStatusType.RETIRED,
+          startDate = today().minusDays(10),
+          endDate = today().minusDays(1),
+        ),
+      )
+      val id = requireNotNull(original.id)
+
+      with(updatePayStatusPeriod(id, updatePayStatusPeriodRequest(endDate = today().plusDays(1))).badRequest()) {
+        assertThat(status).isEqualTo(HttpStatus.BAD_REQUEST.value())
+        assertThat(userMessage).isEqualTo("Validation failure: Cannot update an expired pay status period")
+        assertThat(developerMessage).isEqualTo("Cannot update an expired pay status period")
+      }
+
+      assertThat(getPayStatusPeriod(id).success<PayStatusPeriod>().endDate).isEqualTo(original.endDate)
+      assertThat(payStatusPeriodRepository.findById(id).orElseThrow().endDate).isEqualTo(original.endDate)
+    }
+
+    @Test
     fun `should remove the end date of the pay status period`() {
       with(createPayStatusPeriod(createPayStatusPeriodRequest()).success<PayStatusPeriod>()) {
         updatePayStatusPeriod(id, updatePayStatusPeriodRequest(endDate = null, removeEndDate = true)).success<PayStatusPeriod>()
@@ -685,8 +728,8 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
   }
 
   @Nested
-  @DisplayName("Delete a future short term sick pay status period")
-  inner class DeleteShortTermSickPayStatusPeriod {
+  @DisplayName("Delete pay status periods by type")
+  inner class DeletePayStatusPeriodByType {
     private val fixedToday = LocalDate.of(2026, 1, 15)
 
     @BeforeEach
@@ -695,11 +738,18 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = [false, true])
-    fun `should delete an STS period starting tomorrow`(openEnded: Boolean) {
+    @CsvSource(
+      "LONG_TERM_SICK, false",
+      "LONG_TERM_SICK, true",
+      "SHORT_TERM_SICK, false",
+      "SHORT_TERM_SICK, true",
+      "RETIRED, false",
+      "RETIRED, true",
+    )
+    fun `should delete a period starting tomorrow`(type: PayStatusType, openEnded: Boolean) {
       val period = createPayStatusPeriod(
         createPayStatusPeriodRequest(
-          type = PayStatusType.SHORT_TERM_SICK,
+          type = type,
           startDate = fixedToday.plusDays(1),
           endDate = if (openEnded) null else fixedToday.plusDays(10),
         ),
@@ -712,11 +762,19 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
     }
 
     @ParameterizedTest
-    @CsvSource("-1, false", "-1, true", "0, false", "0, true")
-    fun `should reject deleting STS starting yesterday or today without changing the stored period`(startOffset: Long, openEnded: Boolean) {
+    @CsvSource(
+      "LONG_TERM_SICK, -1, false", "LONG_TERM_SICK, -1, true", "LONG_TERM_SICK, 0, false", "LONG_TERM_SICK, 0, true",
+      "SHORT_TERM_SICK, -1, false", "SHORT_TERM_SICK, -1, true", "SHORT_TERM_SICK, 0, false", "SHORT_TERM_SICK, 0, true",
+      "RETIRED, -1, false", "RETIRED, -1, true", "RETIRED, 0, false", "RETIRED, 0, true",
+    )
+    fun `should reject deleting periods starting yesterday or today without changing the stored period`(
+      type: PayStatusType,
+      startOffset: Long,
+      openEnded: Boolean,
+    ) {
       val period = seedPayStatusPeriod(
         createPayStatusPeriodRequest(
-          type = PayStatusType.SHORT_TERM_SICK,
+          type = type,
           startDate = fixedToday.plusDays(startOffset),
           endDate = if (openEnded) null else fixedToday.plusDays(10),
         ),
