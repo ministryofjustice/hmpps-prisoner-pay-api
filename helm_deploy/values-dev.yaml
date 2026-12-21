@@ -34,7 +34,7 @@ cron:
   makePayments: "*/10 * * * *"
   retirePrisoners:
     enabled: true
-    schedule: "30 8 * * *"
+    schedule: "30 8 * * Mon-Fri"
 
 generic-prometheus-alerts:
   businessHoursOnly: true
