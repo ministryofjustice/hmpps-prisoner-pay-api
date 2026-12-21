@@ -9,5 +9,5 @@ if [ -f .env ]; then
   set +a
 fi
 
-# Run the application with local profile active
-SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
+# Run the application with dev profile active (still uses the local database)
+SPRING_PROFILES_ACTIVE=dev ./gradlew bootRun
