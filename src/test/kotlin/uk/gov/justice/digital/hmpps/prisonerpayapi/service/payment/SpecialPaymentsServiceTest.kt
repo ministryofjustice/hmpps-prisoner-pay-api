@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
+import org.junit.jupiter.params.provider.ValueSource
 import uk.gov.justice.digital.hmpps.prisonerpayapi.common.TimeSlot
 import uk.gov.justice.digital.hmpps.prisonerpayapi.helper.payRate
 import uk.gov.justice.digital.hmpps.prisonerpayapi.helper.payStatusPeriod
@@ -49,6 +50,28 @@ class SpecialPaymentsServiceTest {
     } else {
       assertThat(result).isEmpty()
     }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = [false, true])
+  fun `retirement pay stops the day after the inclusive end date`(sameDayPeriod: Boolean) {
+    val endDate = LocalDate.of(2026, 1, 15)
+    val retired = payStatusPeriod(
+      type = PayStatusType.RETIRED,
+      startDate = if (sameDayPeriod) endDate else endDate.minusDays(1),
+      endDate = endDate,
+    )
+    val rates = mapOf(retired.type to payRate(type = retired.type, rate = 65))
+
+    val paymentsOnEndDate = specialPaymentsService.calcPayments(endDate, listOf(retired), rates)
+
+    assertThat(paymentsOnEndDate).hasSize(1)
+    with(paymentsOnEndDate.single()) {
+      assertThat(paymentType).isEqualTo(retired.type.paymentType)
+      assertThat(eventDate).isEqualTo(endDate)
+      assertThat(paymentAmount).isEqualTo(65)
+    }
+    assertThat(specialPaymentsService.calcPayments(endDate.plusDays(1), listOf(retired), rates)).isEmpty()
   }
 
   @ParameterizedTest
