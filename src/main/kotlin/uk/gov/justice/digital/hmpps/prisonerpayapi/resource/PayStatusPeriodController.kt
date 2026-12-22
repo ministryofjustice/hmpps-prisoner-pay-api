@@ -104,7 +104,6 @@ class PayStatusPeriodController(
   @ResponseStatus(HttpStatus.OK)
   @Operation(
     summary = "Retrieve a list of pay status periods ordered by start date",
-    description = "Retired periods are temporarily excluded until the orchestration API supports them.",
     responses = [
       ApiResponse(
         responseCode = "200",

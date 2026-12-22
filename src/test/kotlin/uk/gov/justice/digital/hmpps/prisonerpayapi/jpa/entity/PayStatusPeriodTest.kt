@@ -151,6 +151,18 @@ class PayStatusPeriodTest {
     assertThat(entity.isPayableOn(date.plusDays(1))).isFalse()
   }
 
+  @Test
+  fun `retirement end date is inclusive and status is inactive the following day`() {
+    val startDate = LocalDate.of(2026, 1, 7)
+    val endDate = LocalDate.of(2026, 1, 8)
+    val entity = payStatusPeriod(type = PayStatusType.RETIRED, startDate = startDate, endDate = endDate)
+
+    assertThat(entity.isActiveOn(endDate)).isTrue()
+    assertThat(entity.isPayableOn(endDate)).isTrue()
+    assertThat(entity.isActiveOn(endDate.plusDays(1))).isFalse()
+    assertThat(entity.isPayableOn(endDate.plusDays(1))).isFalse()
+  }
+
   @ParameterizedTest
   @ValueSource(booleans = [false, true])
   fun `STS should be active on its end date and inactive the following weekday`(sameDayPeriod: Boolean) {

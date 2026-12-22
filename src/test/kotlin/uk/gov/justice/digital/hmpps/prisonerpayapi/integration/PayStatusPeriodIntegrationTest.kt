@@ -380,19 +380,56 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
       )
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = [true, false])
-    fun `should exclude retired periods from search`(activeOnly: Boolean) {
+    @Test
+    fun `should include retired pay status periods in search alongside other types`() {
       seedPayStatusPeriod(request7)
       seedPayStatusPeriod(request1.copy(prisonerNumber = "H8888HH", type = PayStatusType.RETIRED, endDate = null))
-      seedPayStatusPeriod(request3.copy(prisonerNumber = "I9999II", type = PayStatusType.RETIRED))
 
-      val response = searchPayStatusPeriods(today(), activeOnly, prisonCode = "RSI").successList<PayStatusPeriod>()
+      val response = searchPayStatusPeriods(today(), prisonCode = "RSI").successList<PayStatusPeriod>()
 
-      assertThat(response.map { it.type }).contains(PayStatusType.LONG_TERM_SICK, PayStatusType.SHORT_TERM_SICK)
-        .doesNotContain(PayStatusType.RETIRED)
-      assertThat(searchPayStatusPeriods(today(), activeOnly, type = PayStatusType.RETIRED).successList<PayStatusPeriod>()).isEmpty()
+      assertThat(response.map { it.type }).contains(PayStatusType.LONG_TERM_SICK, PayStatusType.SHORT_TERM_SICK, PayStatusType.RETIRED)
     }
+
+    @Test
+    fun `should return active and future retired periods for a prison`() {
+      seedRetiredPeriods()
+
+      val response = searchPayStatusPeriods(today().plusDays(1), prisonCode = "RSI", type = PayStatusType.RETIRED).successList<PayStatusPeriod>()
+
+      response.forEach {
+        assertThat(it.id).isNotNull
+        assertThat(it.prisonCode).isEqualTo("RSI")
+        assertThat(it.type).isEqualTo(PayStatusType.RETIRED)
+      }
+
+      assertThat(response).extracting("prisonerNumber", "startDate", "endDate").containsExactlyInAnyOrder(
+        tuple(request1.prisonerNumber, request1.startDate, request1.endDate),
+        tuple(request2.prisonerNumber, request2.startDate, request2.endDate),
+        tuple(request4.prisonerNumber, request4.startDate, request4.endDate),
+        tuple(request5.prisonerNumber, request5.startDate, request5.endDate),
+      )
+    }
+
+    @Test
+    fun `should not return retired periods starting after the latest start date`() {
+      seedRetiredPeriods()
+
+      val response = searchPayStatusPeriods(today(), prisonCode = "RSI", type = PayStatusType.RETIRED).successList<PayStatusPeriod>()
+
+      assertThat(response.map { it.prisonerNumber }).containsExactlyInAnyOrder(request1.prisonerNumber, request2.prisonerNumber, request4.prisonerNumber)
+    }
+
+    @Test
+    fun `should return ended retired periods when not active only`() {
+      seedRetiredPeriods()
+
+      val response = searchPayStatusPeriods(today(), false, prisonCode = "RSI", type = PayStatusType.RETIRED).successList<PayStatusPeriod>()
+
+      assertThat(response.map { it.prisonerNumber }).containsExactlyInAnyOrder(request1.prisonerNumber, request2.prisonerNumber, request3.prisonerNumber, request4.prisonerNumber)
+    }
+
+    private fun seedRetiredPeriods() = listOf(request1, request2, request3, request4, request5, request6)
+      .forEach { seedPayStatusPeriod(it.copy(type = PayStatusType.RETIRED)) }
 
     @Test
     fun `should return bad request when the type is not a valid pay status type`() {
@@ -525,6 +562,49 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
         getPayStatusPeriod(id).success<PayStatusPeriod>()
           .let { assertThat(it.endDate).isEqualTo(sixMonths) }
       }
+    }
+
+    @Test
+    fun `should set and change the end date of a retirement period`() {
+      val original = createPayStatusPeriod(
+        createPayStatusPeriodRequest(type = PayStatusType.RETIRED, startDate = today(), endDate = null),
+      ).success<PayStatusPeriod>()
+      val firstEndDate = today().plusYears(1)
+
+      with(updatePayStatusPeriod(original.id, updatePayStatusPeriodRequest(endDate = firstEndDate)).success<PayStatusPeriod>()) {
+        assertThat(type).isEqualTo(PayStatusType.RETIRED)
+        assertThat(endDate).isEqualTo(firstEndDate)
+      }
+      assertThat(payStatusPeriodRepository.findById(original.id).orElseThrow().endDate).isEqualTo(firstEndDate)
+
+      val changedEndDate = today().plusMonths(6)
+      with(updatePayStatusPeriod(original.id, updatePayStatusPeriodRequest(endDate = changedEndDate)).success<PayStatusPeriod>()) {
+        assertThat(type).isEqualTo(PayStatusType.RETIRED)
+        assertThat(endDate).isEqualTo(changedEndDate)
+      }
+      assertThat(getPayStatusPeriod(original.id).success<PayStatusPeriod>().endDate).isEqualTo(changedEndDate)
+      assertThat(payStatusPeriodRepository.findById(original.id).orElseThrow().endDate).isEqualTo(changedEndDate)
+    }
+
+    @Test
+    fun `should reject changing the end date of an expired retirement period`() {
+      val original = seedPayStatusPeriod(
+        createPayStatusPeriodRequest(
+          type = PayStatusType.RETIRED,
+          startDate = today().minusDays(10),
+          endDate = today().minusDays(1),
+        ),
+      )
+      val id = requireNotNull(original.id)
+
+      with(updatePayStatusPeriod(id, updatePayStatusPeriodRequest(endDate = today().plusDays(1))).badRequest()) {
+        assertThat(status).isEqualTo(HttpStatus.BAD_REQUEST.value())
+        assertThat(userMessage).isEqualTo("Validation failure: Cannot update an expired pay status period")
+        assertThat(developerMessage).isEqualTo("Cannot update an expired pay status period")
+      }
+
+      assertThat(getPayStatusPeriod(id).success<PayStatusPeriod>().endDate).isEqualTo(original.endDate)
+      assertThat(payStatusPeriodRepository.findById(id).orElseThrow().endDate).isEqualTo(original.endDate)
     }
 
     @Test
@@ -746,6 +826,47 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
       assertThat(payStatusPeriodRepository.findByPrisonCodeAndDate(period.prisonCode, dayAfterEndDate)).isEmpty()
       assertThat(searchPayStatusPeriods(dayAfterEndDate, activeOnly = false).successList<PayStatusPeriod>()).containsExactly(original)
       assertThat(getPayStatusPeriod(period.id).success<PayStatusPeriod>()).isEqualTo(original)
+    }
+  }
+
+  @Nested
+  @DisplayName("Retirement pay status period expiry")
+  inner class RetirementPayStatusPeriodExpiry {
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `retirement expires after its inclusive end date without deleting its history`(sameDayPeriod: Boolean) {
+      val endDate = LocalDate.of(2026, 1, 15)
+      val startDate = if (sameDayPeriod) endDate else endDate.minusDays(1)
+      whenever(clock.instant()).thenReturn(startDate.atStartOfDay(ZoneId.of("Europe/London")).toInstant())
+      val period = createPayStatusPeriod(
+        createPayStatusPeriodRequest(type = PayStatusType.RETIRED, startDate = startDate, endDate = endDate),
+      ).success<PayStatusPeriod>()
+      val openEnded = createPayStatusPeriod(
+        createPayStatusPeriodRequest(prisonerNumber = "B2222BB", type = PayStatusType.RETIRED, startDate = startDate, endDate = null),
+      ).success<PayStatusPeriod>()
+      val prisonerNumbers = listOf(period.prisonerNumber, openEnded.prisonerNumber)
+
+      whenever(clock.instant()).thenReturn(endDate.atStartOfDay(ZoneId.of("Europe/London")).toInstant())
+
+      assertThat(searchPayStatusPeriods(endDate, prisonCode = period.prisonCode, type = PayStatusType.RETIRED).successList<PayStatusPeriod>())
+        .containsExactlyInAnyOrder(period, openEnded)
+      assertThat(payStatusPeriodRepository.findByPrisonCodeAndDate(period.prisonCode, endDate).map { it.id })
+        .containsExactlyInAnyOrder(period.id, openEnded.id)
+      assertThat(payStatusPeriodRepository.findPrisonerNumbersOnDate(prisonerNumbers, PayStatusType.RETIRED, endDate))
+        .containsExactlyInAnyOrderElementsOf(prisonerNumbers)
+
+      val dayAfterEndDate = endDate.plusDays(1)
+      whenever(clock.instant()).thenReturn(dayAfterEndDate.atStartOfDay(ZoneId.of("Europe/London")).toInstant())
+
+      assertThat(searchPayStatusPeriods(dayAfterEndDate, prisonCode = period.prisonCode, type = PayStatusType.RETIRED).successList<PayStatusPeriod>())
+        .containsExactly(openEnded)
+      assertThat(payStatusPeriodRepository.findByPrisonCodeAndDate(period.prisonCode, dayAfterEndDate).map { it.id })
+        .containsExactly(openEnded.id)
+      assertThat(payStatusPeriodRepository.findPrisonerNumbersOnDate(prisonerNumbers, PayStatusType.RETIRED, dayAfterEndDate))
+        .containsExactly(openEnded.prisonerNumber)
+      assertThat(searchPayStatusPeriods(dayAfterEndDate, activeOnly = false, prisonCode = period.prisonCode, type = PayStatusType.RETIRED).successList<PayStatusPeriod>())
+        .containsExactlyInAnyOrder(period, openEnded)
+      assertThat(getPayStatusPeriod(period.id).success<PayStatusPeriod>()).isEqualTo(period)
     }
   }
 

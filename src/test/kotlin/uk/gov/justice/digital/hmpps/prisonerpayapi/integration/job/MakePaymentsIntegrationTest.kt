@@ -65,6 +65,23 @@ class MakePaymentsIntegrationTest : IntegrationTestBase() {
   }
 
   @Test
+  @Sql("classpath:sql/make-payments/retired-and-long-term-sick.sql")
+  fun `retirement payments include the end date but not the following weekday`() {
+    whenever(clock.instant()).thenReturn(Instant.parse("2026-01-22T02:00:00Z"))
+
+    paymentService.processPayments("RSI")
+
+    assertThat(paymentRepository.findAll().filter { it.paymentType == PaymentType.RETIRED })
+      .extracting("eventDate", "prisonerNumber", "timeSlot", "paymentAmount")
+      .containsExactlyInAnyOrder(
+        Tuple(LocalDate.of(2026, 1, 16), "B2222BB", null, 65),
+        Tuple(LocalDate.of(2026, 1, 19), "A1111AA", null, 75),
+        Tuple(LocalDate.of(2026, 1, 19), "B2222BB", null, 75),
+        Tuple(LocalDate.of(2026, 1, 20), "A1111AA", null, 75),
+      )
+  }
+
+  @Test
   @Sql("classpath:sql/make-payments/long-term-sick.sql")
   fun `should make payments`() {
     whenever(clock.instant()).thenReturn(Instant.parse("2026-01-21T02:00:00.00Z"))

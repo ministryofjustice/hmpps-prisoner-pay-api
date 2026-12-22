@@ -189,6 +189,22 @@ class PayStatusPeriodServiceTest {
   }
 
   @Test
+  fun `should retrieve retired pay status periods for the retirement list`() {
+    val expectedEntities = listOf(
+      payStatusPeriod(type = PayStatusType.RETIRED, startDate = LocalDate.of(2025, 7, 20), endDate = null),
+      payStatusPeriod(type = PayStatusType.RETIRED, startDate = LocalDate.of(2025, 7, 25), endDate = null),
+    )
+
+    whenever(repository.search(any(), any(), any(), any(), any())).thenReturn(expectedEntities)
+
+    val results = payStatusPeriodService.search(LocalDate.of(2025, 7, 25), true, "RSI", PayStatusType.RETIRED)
+
+    verify(repository).search(LocalDate.of(2025, 7, 25), true, "RSI", LocalDate.of(2025, 7, 23), PayStatusType.RETIRED)
+
+    assertThat(results).usingRecursiveComparison().isEqualTo(expectedEntities.map { it.toModel() })
+  }
+
+  @Test
   fun `should update a pay status period`() {
     val id = UUID1
 
