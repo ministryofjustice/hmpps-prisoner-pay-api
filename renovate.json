@@ -11,17 +11,11 @@
       "groupSlug": "all-gradle-minor-patch"
     },
     {
-      "description": "Hold swagger-ui at the version springdoc 3.2.0 supports",
-      "matchManagers": ["gradle"],
-      "matchPackageNames": ["org.webjars:swagger-ui"],
-      "enabled": false
-    },
-    {
       "matchManagers": ["github-actions"],
-      "matchFileNames": [
-        "**/.github/workflows/**/*.ya?ml",
-        "**/.github/actions/**/*.ya?ml"
-        ]
+      "matchFileNames": ["**/.github/workflows/**/*.ya?ml"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "enabled": false
     }
-  ]
+  ],
+  "platformCommit": "enabled"
 }
