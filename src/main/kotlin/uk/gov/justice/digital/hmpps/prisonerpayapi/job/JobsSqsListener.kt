@@ -27,10 +27,9 @@ class JobsSqsListener(
 
     when (sqsMessage.eventType) {
       JobType.RETIRE_PRISONERS -> {
-        retirePrisonersJobHandler.handleRetirementForPrison(toPrisonCode(sqsMessage), sqsMessage.jobStartDateTime)
+        retirePrisonersJobHandler.handleEvent(sqsMessage.jobBatchId, sqsMessage.jobStartDateTime, toPrisonCode(sqsMessage))
       }
       MAKE_PAYMENTS -> {
-//        TODO: Rename this event on the make payments job handler?
         makePaymentsJobHandler.handleEvent(sqsMessage.jobBatchId, sqsMessage.jobStartDateTime, toPrisonCode(sqsMessage))
       }
     }

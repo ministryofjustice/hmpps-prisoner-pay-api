@@ -2,10 +2,8 @@ package uk.gov.justice.digital.hmpps.prisonerpayapi.job
 
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import uk.gov.justice.digital.hmpps.prisonerpayapi.client.PrisonerSearchClient
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.PrisonConfigurationRepository
-import uk.gov.justice.digital.hmpps.prisonerpayapi.service.RetirementService
-import uk.gov.justice.digital.hmpps.prisonerpayapi.util.latestRetiredDob
+import uk.gov.justice.digital.hmpps.prisonerpayapi.service.RetirementProcessingService
 import java.time.Clock
 import java.time.LocalDateTime
 import java.util.UUID
@@ -14,8 +12,7 @@ import java.util.concurrent.TimeUnit
 @Service
 class RetirePrisonersJobHandler(
   private val prisonConfigurationRepository: PrisonConfigurationRepository,
-  private val prisonerSearchClient: PrisonerSearchClient,
-  private val retirementService: RetirementService,
+  private val retirementProcessingService: RetirementProcessingService,
   private val clock: Clock,
   private val jobsSqsService: JobsSqsService,
 ) : JobHandler {
@@ -65,16 +62,10 @@ class RetirePrisonersJobHandler(
     false
   }
 
-  fun handleRetirementForPrison(prisonId: String, runAt: LocalDateTime) {
-    try {
-      val toDateOfBirth = latestRetiredDob(runAt.toLocalDate())
-      val prisoners = prisonerSearchClient.findPrisoners(prisonId, toDateOfBirth)
-      val inserted = retirementService.recordRetirements(prisonId, prisoners, runAt)
-      log.info("Retirement job inserted {} periods for prison {}", inserted, prisonId)
-    } catch (e: Exception) {
-      log.error("Retirement processing failed for prison {} (job started {})", prisonId, runAt, e)
-      throw e
-    }
+  fun handleEvent(jobBatchId: UUID, jobStartDateTime: LocalDateTime, prisonCode: String) {
+    log.debug("Handling retirement event for batch {}, started {}, prison {}", jobBatchId, jobStartDateTime, prisonCode)
+    val inserted = retirementProcessingService.processPrison(prisonCode, jobStartDateTime)
+    log.info("Retirement job inserted {} periods for prison {} (batch {})", inserted, prisonCode, jobBatchId)
   }
 
   companion object {

@@ -81,19 +81,24 @@ not transfer funds to a payment provider.
 sequenceDiagram
   participant Cron as Retirement CronJob
   participant Pay as Prisoner Pay API
+  participant Queue as prisonerpayjobs SQS
   participant Search as Prisoner Search API
   participant DB as PostgreSQL
 
   Cron->>Pay: Internal POST /job-admin/run/RETIRE_PRISONERS
   Pay->>DB: Read retirement-active prisons
   loop Each active prison
+    Pay->>Queue: Publish retirement event
+  end
+  Pay-->>Cron: Return when events are accepted
+  loop Each event
+    Queue->>Pay: Deliver retirement event
     Pay->>Search: Fetch pages using pension-age date-of-birth cutoff
     Pay->>DB: Check and insert missing retirement periods
   end
-  Pay-->>Cron: Return when processing completes or fails
 ```
 
-The retirement job does not use SQS. Each prison's writes are transactional, so successful earlier
-prisons remain committed if a later prison fails.
+Each prison's writes are transactional. Processing failures are retried via SQS and can reach the
+dead-letter queue; a successful trigger does not confirm completion.
 
 [Index](README.md) | [High-level design](high-level-design.md)

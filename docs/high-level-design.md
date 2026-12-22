@@ -19,7 +19,7 @@ specification, an approved target architecture or a verification of live service
 | Prisoner Pay API (this repository) | Kotlin / Spring Boot, PostgreSQL, JPA / Flyway | Pay-status periods, retirement processing, pay rates, payment processing | Pay periods, rates, payment entries and prison configuration |
 | HMPPS Auth | Shared platform service | User / client tokens, JWT signing keys | Authentication identities and grants |
 | Prisoner Search API | Shared platform service | Prisoner identity data and candidate search | Prisoner records |
-| AWS SQS | Queue | Asynchronous per-prison payment work | Messages until consumed / expired |
+| AWS SQS | Queue | Asynchronous per-prison payment and retirement work | Messages until consumed / expired |
 | Kubernetes CronJobs | Helm-managed workloads | Trigger payment and retirement jobs through internal API paths | No business data |
 
 ## Main dependencies
@@ -77,8 +77,8 @@ PostgreSQL and LocalStack setup is provided by [`docker-compose.yml`](../docker-
   API code.
 - The orchestration service currently filters out pay periods for prisoner numbers missing from
   Prisoner Search enrichment.
-- A successful payment job trigger means messages were published/accepted, not that each message
-  produced a payment record. The retirement trigger instead waits for its processing to complete.
+- A successful payment or retirement job trigger means messages were published/accepted, not that
+  each message was processed or produced a record.
 
 ## Related documentation
 
