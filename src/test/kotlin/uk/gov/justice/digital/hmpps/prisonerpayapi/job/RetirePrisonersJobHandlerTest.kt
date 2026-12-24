@@ -3,83 +3,92 @@ package uk.gov.justice.digital.hmpps.prisonerpayapi.job
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.CsvSource
+import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
-import org.springframework.boot.test.system.CapturedOutput
-import org.springframework.boot.test.system.OutputCaptureExtension
-import uk.gov.justice.digital.hmpps.prisonerpayapi.client.PrisonerSearchClient
-import uk.gov.justice.digital.hmpps.prisonerpayapi.client.RetirementPrisoner
+import uk.gov.justice.digital.hmpps.prisonerpayapi.helper.UUID1
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.entity.PrisonConfiguration
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.PrisonConfigurationRepository
-import uk.gov.justice.digital.hmpps.prisonerpayapi.service.RetirementService
+import uk.gov.justice.digital.hmpps.prisonerpayapi.service.RetirementProcessingService
 import java.time.Clock
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-@ExtendWith(OutputCaptureExtension::class)
 class RetirePrisonersJobHandlerTest {
   private val prisons: PrisonConfigurationRepository = mock()
-  private val search: PrisonerSearchClient = mock()
-  private val service: RetirementService = mock()
+  private val processing: RetirementProcessingService = mock()
+  private val jobsSqsService: JobsSqsService = mock()
   private val clock = Clock.fixed(Instant.parse("2026-12-07T00:01:00Z"), ZoneId.of("Europe/London"))
-  private val handler = RetirePrisonersJobHandler(prisons, search, service, clock)
+  private val handler = RetirePrisonersJobHandler(prisons, processing, clock, jobsSqsService)
+  private val events = argumentCaptor<JobEventMessage>()
 
   @Test
-  fun `calculates cutoff and records candidates for each active prison`(output: CapturedOutput) {
-    val cutoff = LocalDate.of(1960, 8, 5)
+  fun `publishes one event for each active prison using a common batch and start time`() {
     whenever(prisons.findByRetirementActiveTrueOrderByPrisonId()).thenReturn(listOf(PrisonConfiguration("BCI", true), PrisonConfiguration("RSI", true)))
-    val candidates = listOf(RetirementPrisoner("A1234BC", cutoff, "RSI"))
-    whenever(search.findPrisoners("BCI", cutoff)).thenReturn(emptyList())
-    whenever(search.findPrisoners("RSI", cutoff)).thenReturn(candidates)
 
     handler.execute()
 
     assertThat(handler.jobType()).isEqualTo(JobType.RETIRE_PRISONERS)
-    verify(service).recordRetirements("BCI", emptyList(), LocalDateTime.now(clock))
-    verify(service).recordRetirements("RSI", candidates, LocalDateTime.now(clock))
-    assertThat(output.out).containsPattern("Retirement job completed in \\d+ ms")
-    assertThat(output.out.indexOf("Retirement job completed in")).isGreaterThan(output.out.indexOf("periods for prison RSI"))
+    verify(jobsSqsService, times(2)).sendJobEvent(events.capture())
+    assertThat(events.allValues.map { it.messageAttributes }).containsExactly(PrisonCodeJobEvent("BCI"), PrisonCodeJobEvent("RSI"))
+    assertThat(events.allValues.map { it.jobBatchId }.distinct()).hasSize(1)
+    assertThat(events.allValues).allSatisfy {
+      assertThat(it.jobStartDateTime).isEqualTo(LocalDateTime.now(clock))
+      assertThat(it.eventType).isEqualTo(JobType.RETIRE_PRISONERS)
+    }
+    verifyNoInteractions(processing)
   }
 
   @Test
-  fun `does not call search without active prisons`(output: CapturedOutput) {
+  fun `publishes nothing when no prisons are active`() {
     whenever(prisons.findByRetirementActiveTrueOrderByPrisonId()).thenReturn(emptyList())
     handler.execute()
-    verifyNoInteractions(search, service)
-    assertThat(output.out).containsPattern("Retirement job completed in \\d+ ms")
+    verifyNoInteractions(jobsSqsService, processing)
   }
 
   @Test
-  fun `propagates search failures instead of reporting success`(output: CapturedOutput) {
-    whenever(prisons.findByRetirementActiveTrueOrderByPrisonId()).thenReturn(listOf(PrisonConfiguration("RSI", true)))
-    whenever(search.findPrisoners("RSI", LocalDate.of(1960, 8, 5))).thenThrow(IllegalStateException("Search unavailable"))
-    assertThatThrownBy { handler.execute() }.hasMessage("Search unavailable")
-    verifyNoInteractions(service)
-    assertThat(output.out).containsPattern("Retirement job failed after \\d+ ms")
-    assertThat(output.out).doesNotContain("Retirement job completed")
+  fun `retries only unaccepted events with the same batch metadata`() {
+    whenever(prisons.findByRetirementActiveTrueOrderByPrisonId()).thenReturn(listOf(PrisonConfiguration("BCI", true), PrisonConfiguration("RSI", true)))
+    var failed = false
+    whenever(jobsSqsService.sendJobEvent(any())).thenAnswer {
+      val event = it.getArgument<JobEventMessage>(0)
+      if (event.messageAttributes == PrisonCodeJobEvent("BCI") && !failed) {
+        failed = true
+        throw PublishEventException("failed")
+      }
+    }
+    handler.execute()
+    verify(jobsSqsService, times(3)).sendJobEvent(events.capture())
+    assertThat(events.allValues.map { it.messageAttributes }).containsExactly(PrisonCodeJobEvent("BCI"), PrisonCodeJobEvent("RSI"), PrisonCodeJobEvent("BCI"))
+    assertThat(events.allValues[2]).isEqualTo(events.allValues[0])
   }
 
-  @ParameterizedTest
-  @CsvSource(
-    "2026-04-06, 1960-04-05",
-    "2026-07-06, 1960-05-06",
-    "2044-05-06, 1977-05-05",
-  )
-  fun `searches using the transition cutoff`(runDate: LocalDate, expectedDob: LocalDate) {
-    val runClock = Clock.fixed(runDate.atStartOfDay(ZoneId.of("Europe/London")).toInstant(), ZoneId.of("Europe/London"))
-    val job = RetirePrisonersJobHandler(prisons, search, service, runClock)
+  @Test
+  fun `fails after three attempts for an unaccepted event`() {
     whenever(prisons.findByRetirementActiveTrueOrderByPrisonId()).thenReturn(listOf(PrisonConfiguration("RSI", true)))
-    whenever(search.findPrisoners("RSI", expectedDob)).thenReturn(emptyList())
+    whenever(jobsSqsService.sendJobEvent(any())).thenThrow(PublishEventException("failed"))
+    assertThatThrownBy { handler.execute() }.isInstanceOf(PublishEventException::class.java).hasMessageContaining("RSI")
+    verify(jobsSqsService, times(3)).sendJobEvent(any())
+    verifyNoInteractions(processing)
+  }
 
-    job.execute()
+  @Test
+  fun `handles an event using its original job start time`() {
+    val runAt = LocalDateTime.of(2026, 4, 6, 12, 0)
+    handler.handleEvent(UUID1, runAt, "RSI")
+    verify(processing).processPrison("RSI", runAt)
+    verifyNoInteractions(prisons, jobsSqsService)
+  }
 
-    verify(search).findPrisoners("RSI", expectedDob)
+  @Test
+  fun `propagates processing failures for queue redelivery`() {
+    val runAt = LocalDateTime.now(clock)
+    whenever(processing.processPrison("RSI", runAt)).thenThrow(IllegalStateException("Search unavailable"))
+    assertThatThrownBy { handler.handleEvent(UUID1, runAt, "RSI") }.hasMessage("Search unavailable")
   }
 }

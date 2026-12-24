@@ -1,8 +1,8 @@
 # 4. Payment job and scheduled processing
 
 This document describes the payment and retirement CronJobs defined in the API's
-[Helm templates](../helm_deploy/hmpps-prisoner-pay-api/templates). Payment processing uses queued
-per-prison work; retirement processing runs in the API during the trigger request. Schedules reflect
+[Helm templates](../helm_deploy/hmpps-prisoner-pay-api/templates). Payment and retirement processing use queued
+per-prison work. Schedules reflect
 checked-in configuration, not verification of live cluster state.
 
 ## Schedule and trigger
@@ -56,8 +56,8 @@ retrying only messages the SQS client did not accept. If one or more remain unac
 throws an exception. SQS acceptance only confirms queueing, not payment processing completion.
 
 The listener is configured for up to six messages per poll and six concurrent messages per listener
-instance. It handles `MAKE_PAYMENTS` messages by calling `PaymentService.processPayments(prisonCode)`
-and rejects `RETIRE_PRISONERS` messages; retirement runs through the job runner rather than SQS.
+instance. It routes `MAKE_PAYMENTS` and `RETIRE_PRISONERS` messages to their respective handlers.
+Processing failures propagate to the queue for redelivery and eventual dead-lettering.
 
 ## Payment calculation currently implemented
 
@@ -101,14 +101,15 @@ per-session uniqueness constraint; do not assume exactly-once processing.
 
 The separate `retire-prisoners` CronJob is disabled by default and enabled in dev at 00:01
 `Europe/London`. It uses `concurrencyPolicy: Forbid` and calls
-`POST /job-admin/run/RETIRE_PRISONERS` through the internal service. The trigger runs the retirement
-job synchronously rather than publishing SQS messages. Its Job uses the same deadline, retry, history
+`POST /job-admin/run/RETIRE_PRISONERS` through the internal service. The trigger publishes one SQS
+message per enabled prison, retrying unaccepted sends up to three times. It does not wait for processing.
+Its Job uses the same deadline, retry, history
 and retention settings as the payment Job.
 
 The job searches each retirement-active prison using an inclusive date-of-birth cutoff based on the
 State Pension age timetable, then records missing `RETIRED` periods in a transaction per prison.
-If a later prison fails, earlier committed prisons remain processed. Logs include the number inserted
-per prison and total elapsed time, including on failure. The CronJob policy and job-write lock do not
+Prisons are processed independently and committed work remains if another message fails. Logs include
+the number inserted per prison and publishing duration. The CronJob policy and job-write lock do not
 protect against manual period creation racing with the job.
 
 See the [retirement job configuration and eligibility details](../README.md#retirement-job).

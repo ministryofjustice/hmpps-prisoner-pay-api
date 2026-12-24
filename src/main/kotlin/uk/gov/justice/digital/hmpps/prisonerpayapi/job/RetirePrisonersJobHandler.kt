@@ -2,20 +2,19 @@ package uk.gov.justice.digital.hmpps.prisonerpayapi.job
 
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import uk.gov.justice.digital.hmpps.prisonerpayapi.client.PrisonerSearchClient
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.PrisonConfigurationRepository
-import uk.gov.justice.digital.hmpps.prisonerpayapi.service.RetirementService
-import uk.gov.justice.digital.hmpps.prisonerpayapi.util.latestRetiredDob
+import uk.gov.justice.digital.hmpps.prisonerpayapi.service.RetirementProcessingService
 import java.time.Clock
 import java.time.LocalDateTime
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 @Service
 class RetirePrisonersJobHandler(
   private val prisonConfigurationRepository: PrisonConfigurationRepository,
-  private val prisonerSearchClient: PrisonerSearchClient,
-  private val retirementService: RetirementService,
+  private val retirementProcessingService: RetirementProcessingService,
   private val clock: Clock,
+  private val jobsSqsService: JobsSqsService,
 ) : JobHandler {
   override fun jobType() = JobType.RETIRE_PRISONERS
 
@@ -24,26 +23,53 @@ class RetirePrisonersJobHandler(
     var completed = false
     try {
       val runAt = LocalDateTime.now(clock)
-      val toDateOfBirth = latestRetiredDob(runAt.toLocalDate())
       val prisons = prisonConfigurationRepository.findByRetirementActiveTrueOrderByPrisonId()
-      log.info("Retirement job processing {} active prisons with toDob {}", prisons.size, toDateOfBirth)
-      prisons.forEach { prison ->
-        val prisoners = prisonerSearchClient.findPrisoners(prison.prisonId, toDateOfBirth)
-        val inserted = retirementService.recordRetirements(prison.prisonId, prisoners, runAt)
-        log.info("Retirement job inserted {} periods for prison {}", inserted, prison.prisonId)
+      val batchId = UUID.randomUUID()
+      log.info("Retirement job publishing events for {} active prisons in batch {}", prisons.size, batchId)
+      var eventsToSend = prisons.map { prison ->
+        prison.prisonId to JobEventMessage(
+          jobBatchId = batchId,
+          jobStartDateTime = runAt,
+          eventType = JobType.RETIRE_PRISONERS,
+          messageAttributes = PrisonCodeJobEvent(prison.prisonId),
+        )
+      }
+      repeat(MAX_SEND_ATTEMPTS) { attempt ->
+        if (eventsToSend.isEmpty()) return@repeat
+        eventsToSend = eventsToSend.filterNot { (_, event) -> trySendEvent(event) }
+        if (eventsToSend.isNotEmpty() && attempt < MAX_SEND_ATTEMPTS - 1) {
+          log.warn("Retirement events not accepted for prisons {}, retrying", eventsToSend.map { (prisonId, _) -> prisonId })
+        }
+      }
+      if (eventsToSend.isNotEmpty()) {
+        throw PublishEventException("Failed to send retirement events for prisons ${eventsToSend.map { (prisonId, _) -> prisonId }} (batch $batchId)")
       }
       completed = true
     } finally {
       val elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startTime)
       if (completed) {
-        log.info("Retirement job completed in {} ms", elapsedMillis)
+        log.info("Retirement job publishing completed in {} ms", elapsedMillis)
       } else {
-        log.warn("Retirement job failed after {} ms", elapsedMillis)
+        log.warn("Retirement job publishing failed after {} ms", elapsedMillis)
       }
     }
   }
 
+  private fun trySendEvent(event: JobEventMessage) = try {
+    jobsSqsService.sendJobEvent(event)
+    true
+  } catch (e: PublishEventException) {
+    false
+  }
+
+  fun handleEvent(jobBatchId: UUID, jobStartDateTime: LocalDateTime, prisonCode: String) {
+    log.debug("Handling retirement event for batch {}, started {}, prison {}", jobBatchId, jobStartDateTime, prisonCode)
+    val inserted = retirementProcessingService.processPrison(prisonCode, jobStartDateTime)
+    log.info("Retirement job inserted {} periods for prison {} (batch {})", inserted, prisonCode, jobBatchId)
+  }
+
   companion object {
     private val log = LoggerFactory.getLogger(this::class.java)
+    private const val MAX_SEND_ATTEMPTS = 3
   }
 }

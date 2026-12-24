@@ -75,7 +75,7 @@ special payments from pay-status periods, and persists records in PostgreSQL. Ac
 payments, top-ups and external payment settlement are not implemented in the inspected service code.
 See the [payment job](04-payment-job.md) for the limits and processing details.
 
-The retirement CronJob runs synchronously through the job runner. It searches enabled prisons and
+The retirement CronJob publishes per-prison SQS messages. The listener searches enabled prisons and
 records retirement periods without producing payments. See the [retirement job](../README.md#retirement-job).
 
 ## Sources
