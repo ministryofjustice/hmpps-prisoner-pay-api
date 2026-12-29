@@ -36,7 +36,15 @@ and omits periods for prisoner numbers not returned by Prisoner Search, logging 
 
 The core API validates create, update and delete operations through type-specific rule registries.
 Deletion is hard deletion and is limited to future periods; an end date cannot be before its start
-date. Manual creation does not currently check for overlapping periods, including retirement.
+date. Different status types may overlap for the same prisoner. Manual creation returns HTTP 400
+if the prisoner already has an unended period of the same type in the same prison. The check
+includes future periods and periods ending today: another period of that type can only be created
+after the existing period's inclusive end date, even if the requested start date is later than
+that end date. A new period may have no end date; it then blocks further creation of the same type
+until it is ended and expires. Periods in another prison do not block creation; transfers are
+handled separately. Users can amend the existing period's end date instead. Concurrent manual
+creates for the same prisoner, prison and type are serialized by a transaction-scoped database
+lock to prevent duplicates.
 Per-type date rules are implemented in the relevant
 [pay-status rule classes](../src/main/kotlin/uk/gov/justice/digital/hmpps/prisonerpayapi/service/paystatusperiod/rules).
 The API source is authoritative for validation details.

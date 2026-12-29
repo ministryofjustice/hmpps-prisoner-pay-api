@@ -33,7 +33,12 @@ class PayStatusPeriodService(
     .toModel()
 
   fun create(request: CreatePayStatusPeriodRequest): PayStatusPeriod {
-    payStatusPeriodRulesRegistry.rulesFor(request.type).validateCreateRequest(request, LocalDate.now(clock))
+    val today = LocalDate.now(clock)
+    payStatusPeriodRulesRegistry.rulesFor(request.type).validateCreateRequest(request, today)
+    repository.lockPrisoner(request.prisonerNumber, request.prisonCode, request.type)
+    require(!repository.existsUnendedPeriod(request.prisonerNumber, request.prisonCode, request.type, today)) {
+      "Cannot create a pay status period while the prisoner has an unended pay status period of the same type in this prison"
+    }
 
     return request
       // TODO: Should username be mandatory?

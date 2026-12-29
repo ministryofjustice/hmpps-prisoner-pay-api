@@ -10,6 +10,28 @@ import java.util.*
 
 @Repository
 interface PayStatusPeriodRepository : JpaRepository<PayStatusPeriod, UUID> {
+  // A transaction-scoped lock also serializes creates when the prisoner has no existing rows.
+  @Query(
+    value = """
+      select 1 from pg_advisory_xact_lock(
+        hashtextextended(concat(:prisonCode, ':', :prisonerNumber, ':', :#{#type.name()}), 0)
+      )
+    """,
+    nativeQuery = true,
+  )
+  fun lockPrisoner(prisonerNumber: String, prisonCode: String, type: PayStatusType): Int
+
+  @Query(
+    """
+      select count(p) > 0 from PayStatusPeriod p
+      where p.prisonerNumber = :prisonerNumber
+      and p.prisonCode = :prisonCode
+      and p.type = :type
+      and (p.endDate is null or p.endDate >= :today)
+    """,
+  )
+  fun existsUnendedPeriod(prisonerNumber: String, prisonCode: String, type: PayStatusType, today: LocalDate): Boolean
+
   @Query(
     """
       select distinct p.prisonerNumber from PayStatusPeriod p

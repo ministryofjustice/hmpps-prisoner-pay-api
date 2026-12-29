@@ -55,9 +55,14 @@ trigger. The listener retrieves all search pages before saving a prison's period
 Processing failures are retried through SQS and can reach the dead-letter queue; retries skip existing
 covering periods. Concurrent job writes are serialized.
 Existing periods are checked in bulk for up to 1,000 candidate prisoner numbers per query, and new
-periods are saved together with a single explicit flush per prison. Publishing duration and per-prison
-results are logged separately. The job lock does not prevent a manual period creation from racing with the job,
-and the manual create path does not currently prevent overlapping retirement periods.
+periods are saved together with a single explicit flush per prison. The job logs its elapsed time on
+success or failure. Manual creation rejects another period while the prisoner has an unended period
+of the same type in the same prison, including a future period. Different status types may overlap.
+Periods in another prison do not block manual creation; transfers are handled separately. 
+Concurrent manual creates are serialized per prisoner, prison and type, 
+but the job's separate lock does not prevent manual creation from racing with the job.
+Early retirement is retained through its inclusive end date; the next eligible job run after expiry
+creates a new open-ended retirement period without changing the historical record.
 
 The internal trigger is `POST /job-admin/run/RETIRE_PRISONERS`; it must remain blocked at the
 external ingress. Dev's scheduled downtime may overlap 00:01: ensure the API, Auth and Prisoner

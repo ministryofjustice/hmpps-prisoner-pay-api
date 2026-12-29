@@ -30,7 +30,7 @@ class PrisonerSearchClient(
             .queryParam("toDob", toDateOfBirth)
             .queryParam("responseFields", "prisonerNumber,dateOfBirth,prisonId")
             .queryParam("sort", "prisonerNumber,asc")
-            .queryParam("size", 10000)
+            .queryParam("size", 1000)
             .queryParam("page", page)
             .build(prisonId)
         }.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
