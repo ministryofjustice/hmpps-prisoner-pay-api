@@ -74,6 +74,10 @@ class PayStatusPeriodController(
   @ResponseStatus(HttpStatus.OK)
   @Operation(
     summary = "Create a new pay status period",
+    description = "A new pay status period may have a start date with no end date. " +
+      "Different pay status types may overlap. Creation is blocked if the prisoner already has a period of the same type " +
+      "in the same prison with no end date or an end date of today or later, including future periods. " +
+      "Any existing period of that type in that prison must have ended before today, even if the new start date is after its end date.",
     responses = [
       ApiResponse(
         responseCode = "200",

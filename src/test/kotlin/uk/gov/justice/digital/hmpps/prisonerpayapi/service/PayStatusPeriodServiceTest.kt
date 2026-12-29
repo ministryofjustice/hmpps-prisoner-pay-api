@@ -95,12 +95,27 @@ class PayStatusPeriodServiceTest {
     inOrder(repository, rulesRegistry, rules) {
       verify(rulesRegistry).rulesFor(request.type)
       verify(rules).validateCreateRequest(request, today)
+      verify(repository).lockPrisoner(request.prisonerNumber, request.prisonCode, request.type)
+      verify(repository).existsUnendedPeriod(request.prisonerNumber, request.prisonCode, request.type, today)
       verify(repository).save(any())
     }
 
     verify(repository).save(captor.capture())
 
     assertThat(captor.firstValue).usingRecursiveComparison().isEqualTo(newEntity)
+  }
+
+  @ParameterizedTest
+  @EnumSource(PayStatusType::class)
+  fun `should not save while the prisoner has an unended period of the same type in the same prison`(type: PayStatusType) {
+    val request = createPayStatusPeriodRequest(type = type, startDate = today.plusDays(10), endDate = null)
+    whenever(repository.existsUnendedPeriod(request.prisonerNumber, request.prisonCode, request.type, today)).thenReturn(true)
+
+    assertThatThrownBy { payStatusPeriodService.create(request) }
+      .isInstanceOf(IllegalArgumentException::class.java)
+      .hasMessage("Cannot create a pay status period while the prisoner has an unended pay status period of the same type in this prison")
+
+    verify(repository, never()).save(any())
   }
 
   @ParameterizedTest

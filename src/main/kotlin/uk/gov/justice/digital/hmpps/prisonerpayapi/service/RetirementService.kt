@@ -28,9 +28,6 @@ class RetirementService(
     if (candidates.isEmpty()) return 0
 
     val existingPrisonerNumbers = candidates.map { it.prisonerNumber }.chunked(1000).flatMap {
-      // TODO: Consider if a prisoner is retired early. What happens when they officially retire?
-      //  Should we remove the early retirement period and replace it with a retirement period?
-      //  Or should we keep both periods? This is a business decision that needs to be made.
       payStatusPeriodRepository.findPrisonerNumbersOnDate(it, PayStatusType.RETIRED, date)
     }.toSet()
     val periods = candidates.filterNot { it.prisonerNumber in existingPrisonerNumbers }.map { prisoner ->

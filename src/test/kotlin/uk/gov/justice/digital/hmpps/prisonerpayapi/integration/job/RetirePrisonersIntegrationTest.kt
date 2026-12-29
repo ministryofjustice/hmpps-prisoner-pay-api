@@ -95,6 +95,41 @@ class RetirePrisonersIntegrationTest : IntegrationTestBase() {
   }
 
   @Test
+  fun `keeps early retirement until it expires then records open ended retirement`() {
+    val endDate = LocalDate.of(2027, 1, 1)
+    val earlyRetirement = periods.save(
+      PayStatusPeriod(
+        prisonerNumber = "A1234BC",
+        type = PayStatusType.RETIRED,
+        startDate = LocalDate.of(2026, 1, 1),
+        endDate = endDate,
+        createdBy = "USER",
+        createdDateTime = LocalDateTime.of(2026, 1, 1, 0, 1),
+        prisonCode = "RSI",
+      ),
+    )
+    stubPage(0, """{"prisonerNumber":"A1234BC","dateOfBirth":"1960-01-01","prisonId":"RSI"}""", true)
+
+    listOf("2026-06-01T00:01:00Z", "2027-01-01T00:01:00Z").forEach { runAt ->
+      whenever(clock.instant()).thenReturn(Instant.parse(runAt))
+      runJob().expectStatus().isOk
+      assertThat(periods.findAll()).hasSize(1)
+    }
+
+    whenever(clock.instant()).thenReturn(Instant.parse("2027-01-02T00:01:00Z"))
+    runJob().expectStatus().isOk
+    runJob().expectStatus().isOk
+
+    assertThat(periods.findAll()).hasSize(2)
+    assertThat(periods.findById(earlyRetirement.id!!).orElseThrow().endDate).isEqualTo(endDate)
+    val retirement = periods.findAll().single { it.id != earlyRetirement.id }
+    assertThat(retirement.type).isEqualTo(PayStatusType.RETIRED)
+    assertThat(retirement.startDate).isEqualTo(endDate.plusDays(1))
+    assertThat(retirement.endDate).isNull()
+    assertThat(retirement.createdBy).isEqualTo(SYSTEM_USERNAME)
+  }
+
+  @Test
   fun `fails explicitly when search fails without inserting periods`() {
     prisonerSearch.stubFor(get(urlPathEqualTo("/prison/RSI/prisoners")).willReturn(aResponse().withStatus(503)))
     runJob().expectStatus().is5xxServerError
