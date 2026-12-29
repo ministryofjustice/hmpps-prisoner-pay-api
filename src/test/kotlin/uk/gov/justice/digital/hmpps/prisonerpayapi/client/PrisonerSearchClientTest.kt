@@ -121,6 +121,38 @@ class PrisonerSearchClientTest {
   }
 
   @Test
+  fun `returns all 1200 prisoners across pages of 1000`() {
+    val expected = (1..1200).map {
+      RetirementPrisoner("A${it.toString().padStart(4, '0')}BC", cutoff, "RSI")
+    }
+    expected.chunked(1000).forEachIndexed { page, prisoners ->
+      val content = prisoners.joinToString(",") {
+        """{"prisonerNumber":"${it.prisonerNumber}","dateOfBirth":"${it.dateOfBirth}","prisonId":"${it.prisonId}"}"""
+      }
+      server.stubFor(
+        get(urlPathEqualTo("/prison/RSI/prisoners"))
+          .withQueryParam("page", equalTo(page.toString()))
+          .withQueryParam("size", equalTo("1000"))
+          .willReturn(
+            aResponse().withHeader("Content-Type", "application/json")
+              .withBody("""{"content":[$content],"last":${page == 1}}"""),
+          ),
+      )
+    }
+
+    assertThat(client.findPrisoners("RSI", cutoff)).containsExactlyElementsOf(expected)
+    server.verify(2, getRequestedFor(urlPathEqualTo("/prison/RSI/prisoners")))
+    (0..1).forEach { page ->
+      server.verify(
+        1,
+        getRequestedFor(urlPathEqualTo("/prison/RSI/prisoners"))
+          .withQueryParam("page", equalTo(page.toString()))
+          .withQueryParam("size", equalTo("1000")),
+      )
+    }
+  }
+
+  @Test
   fun `deduplicates repeated candidates`() {
     val prisoner = """{"prisonerNumber":"A1234BC","dateOfBirth":"1960-11-07","prisonId":"RSI"}"""
     respond("""{"content":[$prisoner,$prisoner],"last":true}""")
