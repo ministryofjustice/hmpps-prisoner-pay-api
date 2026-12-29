@@ -143,13 +143,16 @@ class RetirePrisonersIntegrationTest : IntegrationTestBase() {
     runJob().expectStatus().isOk
     runJob().expectStatus().isOk
 
-    assertThat(periods.findAll()).hasSize(2)
-    assertThat(periods.findById(earlyRetirement.id!!).orElseThrow().endDate).isEqualTo(endDate)
-    val retirement = periods.findAll().single { it.id != earlyRetirement.id }
-    assertThat(retirement.type).isEqualTo(PayStatusType.RETIRED)
-    assertThat(retirement.startDate).isEqualTo(endDate.plusDays(1))
-    assertThat(retirement.endDate).isNull()
-    assertThat(retirement.createdBy).isEqualTo(SYSTEM_USERNAME)
+    await untilAsserted {
+      assertThat(periods.findAll()).hasSize(2)
+      assertThat(periods.findById(earlyRetirement.id!!).orElseThrow().endDate).isEqualTo(endDate)
+      val retirement = periods.findAll().single { it.id != earlyRetirement.id }
+      assertThat(retirement.type).isEqualTo(PayStatusType.RETIRED)
+      assertThat(retirement.startDate).isEqualTo(endDate.plusDays(1))
+      assertThat(retirement.endDate).isNull()
+      assertThat(retirement.createdBy).isEqualTo(SYSTEM_USERNAME)
+      assertThat(jobsQueue.sqsClient.countAllMessagesOnQueue(jobsQueue.queueUrl).get()).isZero()
+    }
   }
 
   @Test
