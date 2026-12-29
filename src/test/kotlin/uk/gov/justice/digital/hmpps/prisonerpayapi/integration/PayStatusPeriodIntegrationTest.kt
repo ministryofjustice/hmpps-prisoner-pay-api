@@ -31,6 +31,9 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.*
 import java.util.Optional.ofNullable
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
   @Autowired
@@ -92,6 +95,190 @@ class PayStatusPeriodIntegrationTest : IntegrationTestBase() {
         assertThat(createdBy).isEqualTo(USERNAME)
         assertThat(createdDateTime).isCloseTo(now(), within(1, ChronoUnit.SECONDS))
       }
+    }
+
+    @ParameterizedTest
+    @EnumSource(PayStatusType::class)
+    fun `cannot create a duplicate pay status period`(type: PayStatusType) {
+      val request = createPayStatusPeriodRequest(type = type, endDate = null)
+      val original = createPayStatusPeriod(request).success<PayStatusPeriod>()
+
+      with(createPayStatusPeriod(request).badRequest()) {
+        assertThat(userMessage).isEqualTo("Validation failure: Cannot create a pay status period while the prisoner has an unended pay status period of the same type in this prison")
+        assertThat(developerMessage).isEqualTo("Cannot create a pay status period while the prisoner has an unended pay status period of the same type in this prison")
+      }
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(1)
+      assertThat(getPayStatusPeriod(original.id).success<PayStatusPeriod>()).isEqualTo(original)
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+      "RETIRED, 0, 0",
+      "RETIRED, 0, 7",
+      "RETIRED, 10, 7",
+      "LONG_TERM_SICK, 0, 0",
+      "LONG_TERM_SICK, 0, 7",
+      "LONG_TERM_SICK, 10, 7",
+      "SHORT_TERM_SICK, 0, 0",
+      "SHORT_TERM_SICK, 0, 7",
+      "SHORT_TERM_SICK, 10, 7",
+    )
+    fun `cannot create records with identical start and end dates for the same prisoner prison and type`(
+      type: PayStatusType,
+      startOffset: Long,
+      duration: Long,
+    ) {
+      val startDate = today().plusDays(startOffset)
+      val request = createPayStatusPeriodRequest(type = type, startDate = startDate, endDate = startDate.plusDays(duration))
+      val original = createPayStatusPeriod(request).success<PayStatusPeriod>()
+
+      assertThat(createPayStatusPeriod(request).badRequest().developerMessage)
+        .isEqualTo("Cannot create a pay status period while the prisoner has an unended pay status period of the same type in this prison")
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(1)
+      assertThat(getPayStatusPeriod(original.id).success<PayStatusPeriod>()).isEqualTo(original)
+    }
+
+    @ParameterizedTest
+    @EnumSource(PayStatusType::class)
+    fun `concurrent creates cannot create duplicate periods of the same type`(type: PayStatusType) {
+      val start = CountDownLatch(1)
+      val requests = (1..2).map {
+        CompletableFuture.supplyAsync {
+          check(start.await(10, TimeUnit.SECONDS))
+          createPayStatusPeriod(createPayStatusPeriodRequest(type = type, endDate = null)).expectBody().returnResult().status.value()
+        }
+      }
+      start.countDown()
+
+      assertThat(requests.map { it.get(20, TimeUnit.SECONDS) }).containsExactlyInAnyOrder(200, 400)
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(1)
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+      "-10, 10, 0",
+      "-10, 10, 5",
+      "-10, 10, 10",
+      "-10, 10, 11",
+      "-10, 10, 30",
+      "-10, 0, 1",
+      "-10, , 30",
+      "10, 20, 0",
+      "10, 20, 10",
+      "10, 20, 21",
+      "10, , 30",
+    )
+    fun `cannot create another period until the existing period has expired`(
+      existingStartOffset: Long,
+      existingEndOffset: Long?,
+      newStartOffset: Long,
+    ) {
+      seedPayStatusPeriod(
+        createPayStatusPeriodRequest(
+          startDate = today().plusDays(existingStartOffset),
+          endDate = existingEndOffset?.let { today().plusDays(it) },
+        ),
+      )
+      val request = createPayStatusPeriodRequest(startDate = today().plusDays(newStartOffset), endDate = null)
+
+      assertThat(createPayStatusPeriod(request).badRequest().developerMessage)
+        .isEqualTo("Cannot create a pay status period while the prisoner has an unended pay status period of the same type in this prison")
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(1)
+    }
+
+    @ParameterizedTest
+    @EnumSource(PayStatusType::class)
+    fun `different status types can overlap for the same prisoner in the same prison`(type: PayStatusType) {
+      seedPayStatusPeriod(createPayStatusPeriodRequest(type = type, endDate = null))
+
+      PayStatusType.entries.filter { it != type }.forEach { newType ->
+        val request = createPayStatusPeriodRequest(type = newType, endDate = null)
+        val created = createPayStatusPeriod(request).success<PayStatusPeriod>()
+        assertThat(created.type).isEqualTo(newType)
+        assertThat(created.prisonerNumber).isEqualTo(request.prisonerNumber)
+        assertThat(created.startDate).isEqualTo(request.startDate)
+        assertThat(created.endDate).isNull()
+      }
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(3)
+
+      assertThat(createPayStatusPeriod(createPayStatusPeriodRequest(type = type, endDate = null)).badRequest().developerMessage)
+        .isEqualTo("Cannot create a pay status period while the prisoner has an unended pay status period of the same type in this prison")
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(3)
+    }
+
+    @ParameterizedTest
+    @EnumSource(PayStatusType::class)
+    fun `an unended period in another prison does not block creation`(type: PayStatusType) {
+      seedPayStatusPeriod(createPayStatusPeriodRequest(type = type, prisonCode = "BCI", endDate = null))
+      val request = createPayStatusPeriodRequest(type = type, prisonCode = "RSI", endDate = null)
+
+      val created = createPayStatusPeriod(request).success<PayStatusPeriod>()
+
+      assertThat(created.prisonCode).isEqualTo(request.prisonCode)
+      assertThat(created.prisonerNumber).isEqualTo(request.prisonerNumber)
+      assertThat(created.endDate).isNull()
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(2)
+    }
+
+    @ParameterizedTest
+    @EnumSource(PayStatusType::class)
+    fun `can create a period the day after the previous period ends retaining history`(type: PayStatusType) {
+      val previous = seedPayStatusPeriod(
+        createPayStatusPeriodRequest(type = type, startDate = today().minusDays(10), endDate = today().minusDays(1)),
+      )
+
+      val created = createPayStatusPeriod(createPayStatusPeriodRequest(type = type, endDate = null)).success<PayStatusPeriod>()
+
+      assertThat(created.startDate).isEqualTo(today())
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(2)
+      assertThat(payStatusPeriodRepository.findById(previous.id!!).orElseThrow().endDate).isEqualTo(today().minusDays(1))
+    }
+
+    @Test
+    fun `expired history does not allow a third period while the second period is active`() {
+      whenever(clock.instant()).thenReturn(Instant.parse("2026-12-01T12:00:00Z"))
+      seedPayStatusPeriod(
+        createPayStatusPeriodRequest(startDate = LocalDate.of(2026, 10, 1), endDate = LocalDate.of(2026, 11, 1)),
+      )
+      val active = createPayStatusPeriod(
+        createPayStatusPeriodRequest(startDate = LocalDate.of(2026, 12, 1), endDate = LocalDate.of(2027, 2, 1)),
+      ).success<PayStatusPeriod>()
+      val successor = createPayStatusPeriodRequest(startDate = LocalDate.of(2027, 2, 2), endDate = null)
+
+      createPayStatusPeriod(successor).badRequest()
+      whenever(clock.instant()).thenReturn(Instant.parse("2027-02-01T12:00:00Z"))
+      createPayStatusPeriod(successor).badRequest()
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(2)
+      assertThat(getPayStatusPeriod(active.id).success<PayStatusPeriod>()).isEqualTo(active)
+
+      whenever(clock.instant()).thenReturn(Instant.parse("2027-02-02T12:00:00Z"))
+      assertThat(createPayStatusPeriod(successor).success<PayStatusPeriod>().startDate).isEqualTo(successor.startDate)
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(3)
+    }
+
+    @Test
+    fun `another prisoner's unended period does not block creation`() {
+      seedPayStatusPeriod(createPayStatusPeriodRequest(prisonerNumber = "B2222BB", endDate = null))
+
+      createPayStatusPeriod(createPayStatusPeriodRequest()).success<PayStatusPeriod>()
+
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(2)
+    }
+
+    @Test
+    fun `can update the active period but cannot add a successor until after its amended end date`() {
+      val original = createPayStatusPeriod(createPayStatusPeriodRequest(endDate = null)).success<PayStatusPeriod>()
+      val updated = updatePayStatusPeriod(original.id, updatePayStatusPeriodRequest(endDate = today())).success<PayStatusPeriod>()
+
+      assertThat(updated.endDate).isEqualTo(today())
+      createPayStatusPeriod(createPayStatusPeriodRequest(startDate = today().plusDays(1), endDate = null)).badRequest()
+
+      val tomorrow = today().plusDays(1)
+      whenever(clock.instant()).thenReturn(tomorrow.atStartOfDay(ZoneId.of("Europe/London")).toInstant())
+
+      val successor = createPayStatusPeriod(createPayStatusPeriodRequest(startDate = tomorrow, endDate = null)).success<PayStatusPeriod>()
+      assertThat(successor.startDate).isEqualTo(tomorrow)
+      assertThat(payStatusPeriodRepository.count()).isEqualTo(2)
     }
 
     @ParameterizedTest
