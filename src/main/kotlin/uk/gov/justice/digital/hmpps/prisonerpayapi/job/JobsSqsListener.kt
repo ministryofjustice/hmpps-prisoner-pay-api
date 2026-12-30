@@ -12,6 +12,7 @@ import java.util.*
 @Service
 class JobsSqsListener(
   private val makePaymentsJobHandler: MakePaymentsJobHandler,
+  private val retirePrisonersJobHandler: RetirePrisonersJobHandler,
   private val mapper: ObjectMapper,
 ) {
   companion object {
@@ -25,7 +26,9 @@ class JobsSqsListener(
     val sqsMessage = mapper.readValue(rawMessage, SQSMessage::class.java)
 
     when (sqsMessage.eventType) {
-      JobType.RETIRE_PRISONERS -> throw IllegalArgumentException("RETIRE_PRISONERS must be invoked through the job runner, not SQS")
+      JobType.RETIRE_PRISONERS -> {
+        retirePrisonersJobHandler.handleEvent(sqsMessage.jobBatchId, sqsMessage.jobStartDateTime, toPrisonCode(sqsMessage))
+      }
       MAKE_PAYMENTS -> {
         makePaymentsJobHandler.handleEvent(sqsMessage.jobBatchId, sqsMessage.jobStartDateTime, toPrisonCode(sqsMessage))
       }

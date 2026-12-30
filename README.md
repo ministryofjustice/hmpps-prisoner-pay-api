@@ -49,15 +49,18 @@ existing-payment checks apply.
 
 Only active rows are processed. A `RETIRED` period covering the run date prevents another insertion
 for that prisoner, even if recorded at a different prison. Ended and future periods do not prevent
-insertion. All search pages for a prison are retrieved before its periods are saved transactionally;
-failures fail the job and retries skip existing covering periods. Concurrent job writes are serialized.
+insertion. The trigger publishes one SQS message per active prison and returns once the messages are
+accepted, not when processing completes. Failed sends are retried; a remaining send failure fails the
+trigger. The listener retrieves all search pages before saving a prison's periods transactionally.
+Processing failures are retried through SQS and can reach the dead-letter queue; retries skip existing
+covering periods. Concurrent job writes are serialized.
 Existing periods are checked in bulk for up to 1,000 candidate prisoner numbers per query, and new
 periods are saved together with a single explicit flush per prison. The job logs its elapsed time on
 success or failure. Manual creation rejects another period while the prisoner has an unended period
 of the same type in the same prison, including a future period. Different status types may overlap.
-Periods in another prison do not
-block manual creation; transfers are handled separately. Concurrent manual creates are serialized
-per prisoner, prison and type, but the job's separate lock does not prevent manual creation from racing with the job.
+Periods in another prison do not block manual creation; transfers are handled separately. 
+Concurrent manual creates are serialized per prisoner, prison and type, 
+but the job's separate lock does not prevent manual creation from racing with the job.
 Early retirement is retained through its inclusive end date; the next eligible job run after expiry
 creates a new open-ended retirement period without changing the historical record.
 
