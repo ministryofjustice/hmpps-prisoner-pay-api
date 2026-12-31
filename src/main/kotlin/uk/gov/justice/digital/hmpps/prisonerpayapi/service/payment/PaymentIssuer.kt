@@ -7,13 +7,19 @@ import org.springframework.retry.annotation.Retryable
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
-import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.entity.Payment
+import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.entity.PayRate
+import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.entity.PayStatusPeriod
+import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.entity.PayStatusType
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.PaymentRepository
+import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.repository.SpecialPaymentDayRepository
 import uk.gov.justice.digital.hmpps.prisonerpayapi.jpa.util.generateReference
+import java.time.LocalDate
 
 @Component
 class PaymentIssuer(
   private val paymentRepository: PaymentRepository,
+  private val specialPaymentDayRepository: SpecialPaymentDayRepository,
+  private val specialPaymentsService: SpecialPaymentsService,
 ) {
   companion object {
     private val log = LoggerFactory.getLogger(this::class.java)
@@ -25,11 +31,14 @@ class PaymentIssuer(
     maxAttempts = 3,
     backoff = Backoff(delay = 2, multiplier = 2.0),
   )
-  fun issuePayment(payment: Payment): Payment {
-    payment.reference = generateReference()
+  fun issueSpecialPayments(prisonerNumber: String, eventDate: LocalDate, periods: List<PayStatusPeriod>, rates: Map<PayStatusType, PayRate>) {
+    val payments = specialPaymentsService.calcPayments(eventDate, periods, rates)
+    if (payments.isEmpty() || specialPaymentDayRepository.claim(prisonerNumber, eventDate) == 0) return
 
-    log.info("Issuing payment: $payment")
-
-    return paymentRepository.save(payment)
+    payments.forEach { payment ->
+      payment.reference = generateReference()
+      log.info("Issuing payment: $payment")
+      paymentRepository.save(payment)
+    }
   }
 }
