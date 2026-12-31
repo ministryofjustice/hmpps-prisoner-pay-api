@@ -47,6 +47,10 @@ erDiagram
     int payment_amount_pence
     string reference UK
   }
+  special_payment_day {
+    string prisoner_number PK
+    date event_date PK
+  }
   prison_configuration {
     string prison_id PK
     boolean retirement_active
@@ -63,13 +67,16 @@ master record.
 | --- | --- | --- |
 | `pay_status_period` | Periods during which a prisoner has a pay status | Indexes on prisoner number, start date, end date and prison code |
 | `pay_rate` | Effective-dated rates by prison and pay-status type | Unique `(prison_code, type, start_date)` constraint; indexes on prison code and start date |
-| `payment` | Generated payment entries | Unique payment reference; indexes on prisoner number, prison code, event date and payment timestamp |
+| `payment` | Generated payment entries | Unique reference; unique special-payment prisoner/date/slot (including null); indexes on prisoner number, prison code, event date and payment timestamp |
+| `special_payment_day` | Transactional special-payment claim | Primary key `(prisoner_number, event_date)` |
 | `prison_configuration` | Enables retirement processing per prison | `prison_id` primary key; all seeded prisons are inactive |
 
 Rates and payment amounts are integers measured in pence. Retirement rates are per day; sick-pay
 rates are per session. Daily retirement payments have no time slot. A payment reference is generated when a
-payment is issued. The database enforces reference uniqueness, but does not define a unique
-constraint on the combination of prisoner, event date and time slot.
+payment is issued. Special-payment workers claim a prisoner/date using the primary key and insert
+the claim and payment rows in the same transaction. The partial unique index on special-payment
+slots also treats null slots as equal. See
+[payment recovery and rollout](04-payment-job.md#idempotency-and-recovery).
 There is no database overlap constraint on retirement periods. The job serializes its own writes
 using prison configuration row locks, but manual creation does not acquire those locks.
 

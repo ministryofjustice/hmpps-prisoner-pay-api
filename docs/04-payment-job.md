@@ -67,20 +67,49 @@ yesterday, inclusive. For each date it:
 
 1. Reads pay-status periods for the prison and date.
 2. Selects prisoners with a payable period and looks up the active rate for each applicable type.
-3. If there are no existing payment rows for that prisoner and event date, calculates special
-   payments for an active period.
-4. Issues each calculated payment as a separate database transaction.
+3. Calculates special payments and, if any are due, claims the prisoner/date by inserting a row into
+   `special_payment_day`.
+4. Inserts the payment sessions in the same transaction as the claim, committing all or none.
 
 Current sick-pay period rules produce AM and PM sessions on weekdays. `RETIRED` periods produce one
 daily payment with no session slot from Monday to Friday. For overlapping special-pay periods the
 job pays the highest daily total, preferring retirement on a tie. If any applicable rate is missing,
-the job logs a warning and makes no special payment for that prisoner and date because it cannot
-compare totals. `PaymentIssuer` generates a reference and makes up to three attempts on database
-constraint violations with backoff.
+the job logs a warning and makes no new special payment for that prisoner and date because it cannot
+compare totals. `PaymentIssuer` generates a reference and is configured to retry Hibernate
+constraint violations up to three times with backoff, retrying the entire prisoner/date transaction.
 
 Activity attendance is represented by an empty placeholder set. Activity payments, top-ups and a
-complete prior-payment / idempotency check are TODOs in the payment service. Payment records are
+complete prior-payment / idempotency check for those future payment types are TODOs. Payment records are
 database entries; no external payment settlement call appears in this API implementation.
+
+## Idempotency and recovery
+
+Previously two workers could both read an empty payment set and insert duplicates. A failure after
+the first separately committed sick-pay session also caused retries to skip the second session.
+
+The primary key on `special_payment_day` permits only one claim for a prisoner/date. Concurrent
+inserts wait for the other transaction: after a commit, the losing worker skips the day; after a
+rollback, it can claim and process it. The claim and all payment sessions commit together, so a
+failure between sessions rolls everything back and a retry can start again. A calculation with no
+payments creates no claim, allowing a later retry after missing rates or other inputs are corrected.
+Previously completed prisoner/dates stay committed if a later one fails.
+
+A partial unique index separately prevents duplicate special-payment slots, including duplicate
+daily retirement payments with null slots. The claim prevents competing workers from creating
+different payment sets, such as retirement and sick pay for the same day. This requires all
+special-payment writers to use the claim protocol; the slot index alone does not prevent a daily
+payment and a session payment coexisting. Periods and rates are read before the claim and are not
+locked against concurrent edits. No external settlement call is implemented here.
+
+### Existing records and operations
+
+The design assumes a clean pre-live payment dataset. The migration does not create claims for
+previously persisted payments or repair partials; existing duplicate slots also prevent creation of
+the unique index. Before enabling the new worker, stop old workers and resolve or reset any existing
+test payment data and corresponding claims together. Do not mix versions: older workers do not use
+the claim. Do not independently delete claims or payment rows, since that can cause either duplicate
+processing or a permanently skipped payment. Investigate failures and DLQ messages before replay;
+the normal retry window is limited by `days.back`.
 
 ## Completion and failure checks
 
@@ -93,9 +122,9 @@ There are separate outcomes to verify:
 3. **Business outcome:** inspect persisted payment rows and relevant period/rate data. The current
    code can skip payment creation when no periods, applicable rate, or qualifying weekday exists.
 
-Before retrying, establish whether a message was accepted, processed, or partially persisted.
-Payment rows are issued individually, and the current prior-payment check is broader than a
-per-session uniqueness constraint; do not assume exactly-once processing.
+Before retrying, establish whether a message was accepted or processed and review any existing
+payment rows. The transaction protects each prisoner/date, not the entire prison job. An "Issuing
+payment" log line is emitted before commit and does not by itself prove a row was committed.
 
 ## Retirement job
 
